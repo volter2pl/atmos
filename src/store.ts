@@ -12,7 +12,6 @@ import type { ImportedPlan } from './planImport'
 
 export type Step = 'import' | 'height' | 'scale' | 'tv' | 'walls' | 'design'
 export const STEPS: Step[] = ['import', 'height', 'scale', 'tv', 'walls', 'design']
-export type MapView = 'heat' | 'area' | 'none'
 
 export interface Project {
   step: Step
@@ -33,10 +32,13 @@ export interface Project {
   layoutId: string | null
   placements: Placements
   symmetric: boolean
+  /** Przesuwanie miejsca odsłuchu przesuwa też telewizor */
+  tvFollows: boolean
   calibrated: boolean
-  view: MapView
   measures: Measure[]
   showMeasures: boolean
+  /** Dodatkowe osoby widoczne na planie */
+  showPeople: boolean
   walls: Wall[]
   /** Dodatkowe osoby; pozycje w px planu, niezależne od głównego miejsca */
   people: Person[]
@@ -54,8 +56,8 @@ interface Ui {
 export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
-  symmetric: true, calibrated: true, view: 'heat',
-  measures: [], showMeasures: true, walls: [], people: [],
+  symmetric: true, tvFollows: false, calibrated: true,
+  measures: [], showMeasures: true, showPeople: true, walls: [], people: [],
 }
 const ui: Ui = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null }
 
@@ -65,6 +67,7 @@ interface Actions {
   openProject: (project: Project) => void
   setRuler: (ruler: Project['ruler'], cm?: number | null) => void
   setView: (tv: Point, listener: Point) => void
+  moveListener: (listener: Point) => void
   selectLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
   resetSpeakers: () => void
@@ -133,6 +136,12 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
   setView: (tv, listener) => {
     const next = { ...getState(), tv, listener, rotation: 0, heading: Math.atan2(tv.y - listener.y, tv.x - listener.x) }
     setState({ tv, listener, rotation: 0, heading: next.heading, ...withDefaults(next) })
+  },
+  // Głośniki są w układzie słuchacza, więc jadą z nim same; telewizor tylko na życzenie.
+  moveListener: (listener) => {
+    const { tv, listener: prev, tvFollows } = getState()
+    const follow = tvFollows && tv && prev
+    setState({ listener, ...(follow ? { tv: { x: tv.x + listener.x - prev.x, y: tv.y + listener.y - prev.y } } : {}) })
   },
   selectLayout: (layoutId) => setState({ layoutId, ...withDefaults({ ...getState(), layoutId }) }),
   moveSpeaker: (id, fwd, right) => {

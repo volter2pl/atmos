@@ -1,18 +1,19 @@
-import { ActionIcon, Alert, Button, Group, SegmentedControl, Select, Stack, Switch, Table, Text, Title } from '@mantine/core'
-import { IconAlertTriangle, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
-import { useMemo } from 'react'
+import { ActionIcon, Alert, Button, Collapse, Group, Select, Stack, Switch, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { IconAlertTriangle, IconChevronDown, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
+import { useMemo, useState } from 'react'
 import { getLayout, LAYOUTS } from '../acoustics/layouts'
 import { computeGrid, headingError, speakerReadouts, type Source, type SpeakerReadout } from '../acoustics/model'
 import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
 import { Seats } from './Seats'
-import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments, type MapView } from '../store'
+import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments } from '../store'
 
 const num = (v: number, d = 2) =>
   (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })
 
 export function DesignPanel() {
   const p = useProject()
+  const [speakersOpen, setSpeakersOpen] = useState(false)
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
   const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
@@ -40,14 +41,14 @@ export function DesignPanel() {
           <Stack gap="xs">
             <Switch label="Symetria lewa–prawa" description="Głośniki sufitowe trzymają też wspólną linię wzdłuż osi telewizora" checked={p.symmetric} onChange={(e) => p.patch({ symmetric: e.currentTarget.checked })} />
             <Switch
+              label="Telewizor razem z zestawem" description="Przeciąganie miejsca odsłuchu przesuwa też telewizor"
+              checked={p.tvFollows} onChange={(e) => p.patch({ tvFollows: e.currentTarget.checked })}
+            />
+            <Switch
               label="Amplituner skalibrowany" description="Opóźnienia i poziomy wyrównane w punkcie odsłuchu"
               checked={p.calibrated} onChange={(e) => p.patch({ calibrated: e.currentTarget.checked })}
             />
           </Stack>
-          <SegmentedControl
-            fullWidth value={p.view} onChange={(v) => p.patch({ view: v as MapView })} aria-label="Widok mapy"
-            data={[{ value: 'heat', label: 'Mapa' }, { value: 'area', label: 'Obszar' }, { value: 'none', label: 'Ukryj' }]}
-          />
 
           <Seats layout={layout} sources={sources} segments={segments} />
 
@@ -69,7 +70,13 @@ export function DesignPanel() {
           <Measures />
 
           <div>
-            <Title order={5}>Głośniki</Title>
+            <UnstyledButton onClick={() => setSpeakersOpen(!speakersOpen)} aria-expanded={speakersOpen}>
+              <Group gap={6} wrap="nowrap">
+                <IconChevronDown size={16} style={{ transform: speakersOpen ? 'rotate(180deg)' : undefined }} />
+                <Title order={5}>Głośniki</Title>
+              </Group>
+            </UnstyledButton>
+            <Collapse expanded={speakersOpen}>
             <Table fz="xs" verticalSpacing={4} horizontalSpacing={6}>
               <Table.Thead>
                 <Table.Tr><Table.Th /><Table.Th>Kąt (zakres)</Table.Th><Table.Th>Odległość</Table.Th>{segments.length > 0 && <Table.Th>Ściana</Table.Th>}<Table.Th>Opóźn.</Table.Th><Table.Th>Poziom</Table.Th></Table.Tr>
@@ -90,6 +97,7 @@ export function DesignPanel() {
             <Text size="xs" c="dimmed" mt={4}>
               Odległość liczona od uszu.{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
             </Text>
+            </Collapse>
           </div>
           <Button variant="default" onClick={p.resetSpeakers}>Przywróć ustawienie zalecane</Button>
         </>

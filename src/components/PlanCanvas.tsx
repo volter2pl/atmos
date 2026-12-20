@@ -139,7 +139,7 @@ export function PlanCanvas() {
     () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments), tv) : null),
     [layout, sources, p.calibrated, segments, tv],
   )
-  const raster = useMemo(() => (grid && p.view !== 'none' ? paintGrid(grid, p.view) : null), [grid, p.view])
+  const raster = useMemo(() => (grid ? paintGrid(grid) : null), [grid])
   const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
   const evaluate = useMemo(
     () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated, tv) : null),
@@ -147,7 +147,7 @@ export function PlanCanvas() {
   )
 
   let probe: Quality | null = null
-  if (design && !measuring && cursor && !dragging && !active && evaluate && grid && p.view !== 'none') {
+  if (design && !measuring && cursor && !dragging && !active && evaluate && grid) {
     const l = planToLocal(cursor, p.listener!, heading, scale)
     const j = Math.round((l.fwd - grid.fwd0) / grid.step)
     const i = Math.round((l.right - grid.right0) / grid.step)
@@ -236,7 +236,10 @@ export function PlanCanvas() {
               </>
             )}
             {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'walls' || p.step === 'design') && (
-              <Tv at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} />
+              <Tv
+                at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u}
+                draggable={p.step === 'design' && !measuring} onMove={(tv) => p.patch({ tv })} onActive={setDragging}
+              />
             )}
             {p.step === 'tv' && p.tv && p.listener && !pending && (
               <>
@@ -253,10 +256,10 @@ export function PlanCanvas() {
                 })}
                 <Listener
                   at={p.listener!} heading={heading} u={u} locked={measuring}
-                  onMove={(pt) => p.patch({ listener: pt })}
+                  onMove={p.moveListener}
                   onActive={(on) => setDragging(on)}
                 />
-                {p.people.map((o) => {
+                {p.showPeople && p.people.map((o) => {
                   const l = planToLocal(o.at, p.listener!, heading, scale)
                   return (
                     <PersonMark
@@ -301,7 +304,7 @@ export function PlanCanvas() {
         </Stage>
       )}
       {probe && cursor && <Probe q={probe} x={cursor.x * view.scale + view.x} y={cursor.y * view.scale + view.y} w={width} h={height} />}
-      {design && p.view !== 'none' && <Legend heat={p.view === 'heat'} />}
+      {design && <Legend />}
       <ActionIcon.Group className="zoom">
         <ActionIcon variant="default" size="lg" aria-label="Pomniejsz" onClick={() => zoomAt(width / 2, height / 2, 1 / 1.3)}><IconMinus size={18} /></ActionIcon>
         <ActionIcon variant="default" size="lg" aria-label="Dopasuj do okna" onClick={fit}><IconMaximize size={18} /></ActionIcon>
@@ -342,11 +345,21 @@ function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: 
   )
 }
 
-function Tv({ at, heading, inches, pxPerM, u }: { at: Point; heading: number; inches: number; pxPerM: number | null; u: number }) {
+function Tv({ at, heading, inches, pxPerM, u, draggable, onMove, onActive }: {
+  at: Point; heading: number; inches: number; pxPerM: number | null; u: number
+  draggable: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
+}) {
   const w = pxPerM ? inches * 0.0254 * (16 / Math.hypot(16, 9)) * pxPerM : 60 * u
   const t = 6 * u
   return (
-    <KGroup x={at.x} y={at.y} rotation={toDeg(heading)} listening={false}>
+    <KGroup
+      name="tv" x={at.x} y={at.y} rotation={toDeg(heading)} listening={draggable} draggable={draggable}
+      onMouseEnter={(e) => setCursorStyle(e, 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
+      onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
+    >
+      {/* Ekran jest cienki – szersze pole chwytu */}
+      <Rect x={-8 * u} y={-w / 2 - 4 * u} width={36 * u} height={w + 8 * u} fill="transparent" />
       <Rect x={-t / 2} y={-w / 2} width={t} height={w} fill={INK} cornerRadius={2 * u} />
       <KText text="TV" x={9 * u} y={-6 * u} fontSize={12 * u} fontStyle="bold" fill={INK} />
     </KGroup>
@@ -461,20 +474,16 @@ function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number;
   )
 }
 
-const Legend = ({ heat }: { heat: boolean }) => (
+const Legend = () => (
   <Paper className="legend" withBorder shadow="xs">
     <Stack gap={4}>
-      {heat && (
-        <>
-          <Text size="xs" fw={600}>Jak tu słychać</Text>
-          {([4, 3, 2, 1] as const).map((l) => (
-            <Group key={l} gap={8} wrap="nowrap">
-              <div className="swatch" style={{ background: LEVEL_COLOR[l] }} />
-              <Text size="xs">{LEVEL_NAME[l]}</Text>
-            </Group>
-          ))}
-        </>
-      )}
+      <Text size="xs" fw={600}>Jak tu słychać</Text>
+      {([4, 3, 2, 1] as const).map((l) => (
+        <Group key={l} gap={8} wrap="nowrap">
+          <div className="swatch" style={{ background: LEVEL_COLOR[l] }} />
+          <Text size="xs">{LEVEL_NAME[l]}</Text>
+        </Group>
+      ))}
       <Group gap={8} wrap="nowrap">
         <div style={{ width: 22, borderTop: `3px solid ${ACCENT}`, flex: 'none' }} />
         <Text size="xs">Najdokładniejszy obraz dźwięku</Text>

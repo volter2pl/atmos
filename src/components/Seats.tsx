@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Collapse, Group, Stack, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Collapse, Group, Stack, Switch, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
 import { IconChevronDown, IconTrash, IconUserPlus } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { planToLocal } from '../acoustics/geometry'
@@ -55,7 +55,13 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
 
   return (
     <Stack gap="xs">
-      <Title order={5}>Jak słychać na miejscach</Title>
+      <Group justify="space-between" wrap="nowrap">
+        <Title order={5}>Jak słychać na miejscach</Title>
+        {p.people.length > 0 && (
+          <Switch size="xs" labelPosition="left" label="Pokaż na planie" checked={p.showPeople}
+            onChange={(e) => p.patch({ showPeople: e.currentTarget.checked })} />
+        )}
+      </Group>
       {rows.map(({ id, name, q, hint, blocked }) => (
         <div key={id} className="seat">
           <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -86,7 +92,7 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
           </Collapse>
         </div>
       ))}
-      <Button variant="default" leftSection={<IconUserPlus size={18} />} disabled={p.people.length >= MAX_PEOPLE} onClick={p.addPerson}>Dodaj osobę</Button>
+      <Button variant="default" leftSection={<IconUserPlus size={18} />} disabled={p.people.length >= MAX_PEOPLE} onClick={() => { p.addPerson(); p.patch({ showPeople: true }) }}>Dodaj osobę</Button>
       <Text size="xs" c="dimmed">
         {p.people.length > 0 ? 'Przeciągnij osobę na planie tam, gdzie siedzi. ' : 'Dodaj domowników, aby sprawdzić ich miejsca. '}
         Liczymy tylko geometrię, bez basu i odbić.
