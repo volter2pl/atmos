@@ -1,8 +1,9 @@
 import { Accordion, ActionIcon, Anchor, Button, Group, NumberInput, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconHelpCircle, IconRefresh, IconTrash } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
+import { IconDownload, IconHelpCircle, IconRefresh, IconTrash } from '@tabler/icons-react'
+import { useState, type ReactNode } from 'react'
 import { wallLength } from '../acoustics/walls'
+import { downloadProject } from '../projectFile'
 import { pxPerM, STEPS, useProject, type Step } from '../store'
 import { DesignPanel } from './DesignPanel'
 import { HelpModal } from './HelpModal'
@@ -11,6 +12,20 @@ export function Sidebar() {
   const p = useProject()
   const placed = p.tv !== null && p.listener !== null
   const [help, { open, close }] = useDisclosure(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState(false)
+  const exportProject = async () => {
+    setExporting(true)
+    setExportError(false)
+    try {
+      await downloadProject(useProject.getState())
+    } catch (e) {
+      console.error(e)
+      setExportError(true)
+    } finally {
+      setExporting(false)
+    }
+  }
   const scale = pxPerM(p)
   const ready: Record<Step, boolean> = {
     import: true,
@@ -23,7 +38,7 @@ export function Sidebar() {
   const go = (step: Step) => ready[step] && p.patch({ step })
 
   const steps: { id: Step; label: string; summary: string; form?: ReactNode }[] = [
-    { id: 'import', label: 'Plan', summary: p.fileName || 'Wczytaj PDF lub obraz', form: p.plan ? <ReplacePlan /> : undefined },
+    { id: 'import', label: 'Plan', summary: p.fileName || 'Wczytaj PDF, obraz lub projekt', form: p.plan ? <ReplacePlan /> : undefined },
     { id: 'height', label: 'Wysokość pomieszczenia', summary: p.plan ? `${p.ceiling.toLocaleString('pl')} m` : 'Podaj w metrach', form: <HeightForm next={() => go('scale')} /> },
     { id: 'scale', label: 'Skala', summary: scale ? `Wzorzec: ${p.rulerCm} cm` : 'Zaznacz znany wymiar', form: <ScaleForm next={() => go('tv')} /> },
     { id: 'tv', label: 'Telewizor i kierunek patrzenia', summary: p.tv ? 'Wskazane' : 'Wskaż na planie', form: <TvForm next={() => go('walls')} /> },
@@ -36,6 +51,11 @@ export function Sidebar() {
       <Group justify="space-between">
         <Title order={3}>Atmos Planer</Title>
         <Group gap={4}>
+          {p.plan && (
+            <Tooltip label="Zapisz plan, układ i ustawienia do pliku">
+              <Button size="compact-sm" variant="light" leftSection={<IconDownload size={16} />} loading={exporting} onClick={() => void exportProject()}>Eksportuj</Button>
+            </Tooltip>
+          )}
           <Tooltip label="Jak to liczymy"><ActionIcon variant="subtle" aria-label="Jak to liczymy" onClick={open}><IconHelpCircle size={20} /></ActionIcon></Tooltip>
           {p.plan && (
             <Tooltip label="Nowy plan">
@@ -47,6 +67,7 @@ export function Sidebar() {
           )}
         </Group>
       </Group>
+      {exportError && <Text size="sm" c="red">Nie udało się wyeksportować projektu. Spróbuj ponownie.</Text>}
       <HelpModal opened={help} onClose={close} />
 
       {p.step === 'design' ? (
@@ -81,7 +102,7 @@ function ReplacePlan() {
   const { patch, restart } = useProject()
   return (
     <Stack gap="xs">
-      <Text size="sm">Wczytanie nowego planu usunie bieżący projekt.</Text>
+      <Text size="sm">Wczytanie nowego planu lub projektu usunie bieżący. Aby go zachować, najpierw kliknij „Eksportuj”.</Text>
       <Group gap="xs">
         <Button size="xs" color="red" onClick={restart}>Usuń i wczytaj nowy</Button>
         <Button size="xs" variant="default" onClick={() => patch({ step: 'height' })}>Zostaw obecny</Button>

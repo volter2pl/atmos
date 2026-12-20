@@ -48,7 +48,7 @@ interface Ui {
   hoverWall: number | null
 }
 
-const initial: Project = {
+export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
   symmetric: true, calibrated: true, view: 'heat',
@@ -59,6 +59,7 @@ const ui: Ui = { measuring: false, hoverMeasure: null, activeWall: null, hoverWa
 interface Actions {
   patch: (p: Partial<Project & Ui>) => void
   setPlan: (plan: ImportedPlan, fileName: string) => void
+  openProject: (project: Project) => void
   setRuler: (ruler: Project['ruler'], cm?: number | null) => void
   setView: (tv: Point, listener: Point) => void
   selectLayout: (id: string) => void
@@ -110,6 +111,7 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const { ceiling, ear, tvInches } = getState()
     setState({ ...initial, ...ui, ceiling, ear, tvInches, plan, fileName, step: 'height' })
   },
+  openProject: (project) => setState({ ...project, ...ui }),
   // Zmiana skali unieważnia odległości w metrach, więc głośniki wracają do ustawienia zalecanego.
   setRuler: (ruler, cm) => {
     const s = { ...getState(), ruler, rulerCm: cm === undefined ? getState().rulerCm : cm }

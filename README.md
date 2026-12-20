@@ -18,13 +18,14 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 - **Zna Twoje ściany.** Zaznacz je na planie, a program dosunie głośniki do pokoju, ostrzeże, gdy któryś wypadnie za ścianą, i przytnie mapę.
 - **Daje wymiary do montażu.** Odległości od ścian widać przy każdym głośniku, a miarką zmierzysz resztę.
 - **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
+- **Zapisuje projekt do pliku.** Wyeksportujesz plan razem z układem i otworzysz go na innym komputerze albo wyślesz komuś do sprawdzenia.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
 Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja jest po polsku i najwygodniej działa na komputerze.
 
 ## Jak zacząć
 
-1. Wczytaj plan i podaj wysokość pomieszczenia.
+1. Wczytaj plan (albo wyeksportowany projekt) i podaj wysokość pomieszczenia.
 2. Zaznacz na planie znany wymiar i wpisz jego długość.
 3. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
 4. Jeśli chcesz, zaznacz ściany.
@@ -52,6 +53,7 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/acoustics/layouts.ts` – definicje układów; nowy układ to nowy wpis w tym pliku
 - `src/acoustics/geometry.ts` – pozycje, blokada kątów i symetria
 - `src/acoustics/model.ts` – ocena jakości odsłuchu
+- `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs
 
 Push do `main` uruchamia testy i publikuje aplikację na GitHub Pages. W nowym repozytorium ustaw raz **Settings → Pages → Source: GitHub Actions**.

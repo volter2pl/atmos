@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import { defaultPlacements } from './acoustics/geometry'
+import { getLayout } from './acoustics/layouts'
+import { parseProject, ProjectFileError, projectFileName, serializeProject } from './projectFile'
+import { initial, type Project } from './store'
+
+const bytes = Uint8Array.from({ length: 70000 }, (_, i) => (i * 7) % 256)
+const project: Project = {
+  ...initial, step: 'design', fileName: 'Mój salon.pdf', ceiling: 2.75, tvInches: 85,
+  plan: { blob: new Blob([bytes], { type: 'image/png' }), width: 4000, height: 2800, pages: 1 },
+  ruler: { a: { x: 0, y: 0 }, b: { x: 300, y: 0 } }, rulerCm: 300, tv: { x: 900, y: 500 }, listener: { x: 500, y: 500 },
+  heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, view: 'area',
+  walls: [{ id: 2, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }],
+  measures: [{ id: 1, a: { speaker: 'L' }, b: { point: { x: 5, y: 0 }, wall: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }, axis: 'wall' }],
+}
+const edited = async (f: (d: any) => void) => {
+  const d = JSON.parse(await serializeProject(project))
+  f(d)
+  return parseProject(JSON.stringify(d))
+}
+
+describe('plik projektu', () => {
+  it('eksport i import odtwarzają cały projekt razem z obrazem planu', async () => {
+    const back = parseProject(await serializeProject(project))
+    const { plan, placements, ...rest } = back
+    const { plan: plan0, placements: placements0, ...rest0 } = project
+    expect(rest).toEqual(rest0)
+    expect(new Uint8Array(await plan!.blob.arrayBuffer())).toEqual(bytes)
+    expect(plan).toMatchObject({ width: plan0!.width, height: plan0!.height })
+    for (const [id, p] of Object.entries(placements0))
+      for (const [k, v] of Object.entries(p))
+        if (typeof v === 'number') expect((placements[id] as unknown as Record<string, number>)[k]).toBeCloseTo(v, 9)
+  })
+  it('odrzuca obce, uszkodzone i nowsze pliki', async () => {
+    for (const t of ['', 'x', '[]', 'null', '{"a":1}']) expect(() => parseProject(t)).toThrow(ProjectFileError)
+    await expect(edited((d) => { d.version = 99 })).rejects.toThrow(/nowszej wersji/)
+    await expect(edited((d) => { d.plan.data = '***' })).rejects.toThrow(ProjectFileError)
+    await expect(edited((d) => { d.plan.type = 'image/svg+xml' })).rejects.toThrow(ProjectFileError)
+    await expect(edited((d) => { delete d.settings })).rejects.toThrow(ProjectFileError)
+  })
+  it('nie pozwala wyjść poza kąty Dolby i zastępuje błędne wartości', async () => {
+    const p = await edited((d) => {
+      d.settings.placements.L.azimuth = -80
+      d.settings.placements.TFL = { kind: 'top', elevation: 'x' }
+      d.settings.ceiling = -3
+      d.settings.walls.push({ id: 3, points: [{ x: 'a', y: 1 }, null] })
+      d.settings.measures.push({ id: 9, a: null })
+    })
+    expect(p.placements.L).toMatchObject({ azimuth: -30 })
+    expect(p.placements.TFL).toMatchObject({ kind: 'top' })
+    expect(p.ceiling).toBe(initial.ceiling)
+    expect(p.walls).toHaveLength(1)
+    expect(p.measures).toHaveLength(1)
+  })
+  it('otwiera niedokończony projekt na kroku, w którym brakuje danych', async () => {
+    expect((await edited((d) => { d.settings.rulerCm = null })).step).toBe('scale')
+    expect((await edited((d) => { d.settings.tv = null })).step).toBe('tv')
+    expect((await edited((d) => { d.settings.step = 'import' })).step).toBe('design')
+  })
+  it('tworzy bezpieczną nazwę pliku', () => {
+    expect(projectFileName('Mój salon.pdf')).toBe('Mój salon.atmos.json')
+    expect(projectFileName('a/b:c.png')).toBe('a_b_c.atmos.json')
+    expect(projectFileName('')).toBe('projekt.atmos.json')
+  })
+})
