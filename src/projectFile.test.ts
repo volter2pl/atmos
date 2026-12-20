@@ -12,6 +12,7 @@ const project: Project = {
   heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, view: 'area',
   walls: [{ id: 2, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }],
   measures: [{ id: 1, a: { speaker: 'L' }, b: { point: { x: 5, y: 0 }, wall: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }, axis: 'wall' }],
+  people: [{ id: 1, name: 'Ania', at: { x: 420, y: 500 } }, { id: 3, name: '', at: { x: 580, y: 500 } }],
 }
 const edited = async (f: (d: any) => void) => {
   const d = JSON.parse(await serializeProject(project))
@@ -37,6 +38,17 @@ describe('plik projektu', () => {
     await expect(edited((d) => { d.plan.data = '***' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { d.plan.type = 'image/svg+xml' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { delete d.settings })).rejects.toThrow(ProjectFileError)
+  })
+  it('otwiera starsze pliki bez osób i odrzuca błędne osoby', async () => {
+    expect((await edited((d) => { delete d.settings.people })).people).toEqual([])
+    const p = await edited((d) => {
+      d.settings.people = [
+        { id: 1, name: 'x'.repeat(500), at: { x: 1, y: 2 } }, { id: 1, name: 'duplikat', at: { x: 3, y: 4 } },
+        { id: 2, name: 7, at: { x: 5, y: 6 } }, { id: 4, name: 'a', at: { x: 'b' } }, null,
+      ]
+    })
+    expect(p.people).toEqual([{ id: 1, name: 'x'.repeat(30), at: { x: 1, y: 2 } }, { id: 2, name: '', at: { x: 5, y: 6 } }])
+    expect((await edited((d) => { d.settings.people = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: '', at: { x: i, y: 0 } })) })).people).toHaveLength(12)
   })
   it('nie pozwala wyjść poza kąty Dolby i zastępuje błędne wartości', async () => {
     const p = await edited((d) => {

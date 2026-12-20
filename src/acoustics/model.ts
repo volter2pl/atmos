@@ -2,37 +2,50 @@ import { toDeg, toRad, wrapDeg, type Local } from './geometry'
 import type { Layout, SpeakerDef } from './layouts'
 
 /**
- * Model jakości odsłuchu w punkcie. Opis, źródła i ograniczenia: docs/akustyka.md.
+ * Ocena odsłuchu w punkcie. Opis, źródła i ograniczenia: docs/akustyka.md.
  * Liczymy dźwięk bezpośredni (czas dotarcia, poziom 1/r, kierunek) – to on decyduje o lokalizacji.
  */
 export const SPEED_OF_SOUND = 343 // m/s, 20 °C
 /** Powyżej ok. 1 ms źródło słychać z bliższego głośnika (prawo pierwszej fali). */
 export const PRECEDENCE_MS = 1
-/** Różnica poziomów, która bez różnicy czasu przesuwa źródło całkiem do jednego głośnika. */
-export const FULL_SHIFT_DB = 15
-/** Dolna granica progu echa (trzaski); dla mowy próg sięga 40 ms. */
-export const ECHO_MS = 2
+/** Od tej różnicy czasu uprzedzamy o przesuniętych dźwiękach z przodu – założenie: nieco przed PRECEDENCE_MS. */
+export const SHIFT_NOTICE_MS = 0.7
 /** Granica obszaru stereo według Bauera. */
 export const LEVEL_LIMIT_DB = 3
 /** Rozmycie lokalizacji: płaszczyzna pozioma / pośrodkowa (Blauert). */
 export const BLUR_BED_DEG = 10
 export const BLUR_TOP_DEG = 20
 
-/** Wagi oceny łącznej – założenie projektowe, nie wynik normy. */
-export const WEIGHTS = { front: 0.4, level: 0.25, angle: 0.2, ambient: 0.15 }
+/** 4 = bardzo dobrze, 3 = dobrze, 2 = słabiej, 1 = dominuje bliski głośnik. */
+export type Level = 1 | 2 | 3 | 4
+export type PartId = 'dialog' | 'screen' | 'surround' | 'top'
+/**
+ * Największa różnica poziomów między głośnikami grupy [dB] dla poziomów 4, 3 i 2.
+ * Progi: CEDIA/CTA-RP22, parametry 4, 6 i 10 (Performance Level 3, 2 i 1). Przypisanie do naszych nazw to założenie.
+ */
+export const SPREAD_DB = { screen: [4, 5, 6], surround: [4, 6, 10], top: [5, 8, 12] } as const
+/** Kąt między głosem z C a obrazem akceptowany dla mowy: słuchacze wprawni / niewprawni (Komiyama 1989). */
+export const DIALOG_DEG = [11, 20] as const
+/** Surround pod mniejszym kątem słychać już z przodu – założenie: 90° minus rozmycie lokalizacji. */
+export const SURROUND_FRONT_DEG = 80
+
+export interface Part {
+  level: Level
+  /** Różnica poziomów w grupie [dB]; dla dialogów kąt między głosem a obrazem [°] */
+  value: number
+  /** Najgłośniejszy głośnik grupy */
+  loudest?: SpeakerDef
+  /** Głośnik słychać z niewłaściwej strony albo z przodu; obniża ocenę o jeden poziom (założenie) */
+  issue?: 'side' | 'front'
+}
 
 export interface Quality {
-  /** Ocena łączna 0..1 */
-  score: number
-  front: number
-  ambient: number
-  level: number
-  angle: number
-  /** > 0 wewnątrz obszaru poprawnego odsłuchu; 0 na granicy */
+  /** Poziom najsłabszej części */
+  level: Level
+  parts: Partial<Record<PartId, Part>>
+  /** > 0 wewnątrz obszaru najdokładniejszego obrazu; 0 na granicy */
   margin: number
   frontDelayMs: number
-  levelDevDb: number
-  angleExcessDeg: number
 }
 
 export interface Source {
@@ -40,18 +53,25 @@ export interface Source {
   pos: Local
 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const excess = (v: number, min: number, max: number) => Math.max(0, min - v, v - max)
 
 export const distance3 = (s: Local, fwd = 0, right = 0) => Math.hypot(s.fwd - fwd, s.right - right, s.up)
 
-/** Zwraca szybką funkcję oceny (fwd, right) -> Quality dla zadanego ustawienia głośników. */
-export function createEvaluator(layout: Layout, sources: Source[], calibrated: boolean) {
+const spreadLevel = (db: number, [l4, l3, l2]: readonly [number, number, number]): Level =>
+  db <= l4 ? 4 : db <= l3 ? 3 : db <= l2 ? 2 : 1
+
+/**
+ * Zwraca szybką funkcję oceny (fwd, right) -> Quality dla zadanego ustawienia głośników.
+ * tv: środek ekranu w układzie słuchacza; bez niego nie oceniamy zgodności dialogów z obrazem.
+ */
+export function createEvaluator(layout: Layout, sources: Source[], calibrated: boolean, tv: { fwd: number; right: number } | null = null) {
   const active = sources.filter((s) => s.def.kind !== 'sub')
   const index = new Map(active.map((s, i) => [s.def.id, i]))
-  const pairs = (list: [string, string][]) => list.map(([a, b]) => [index.get(a)!, index.get(b)!] as const)
-  const front = pairs(layout.frontPairs)
-  const ambient = pairs(layout.ambientPairs)
+  const front = layout.frontPairs.map(([a, b]) => [index.get(a)!, index.get(b)!] as const)
+  const screen = [...new Set(front.flat())]
+  const ids = (test: (s: Source, i: number) => boolean) => active.flatMap((s, i) => (test(s, i) ? [i] : []))
+  const surround = ids((s, i) => s.def.kind === 'bed' && !screen.includes(i))
+  const top = ids((s) => s.def.kind === 'top')
   const ref = active.map((s) => Math.max(0.3, distance3(s.pos)))
   const center = active[index.get('C')!].pos
 
@@ -68,17 +88,8 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       mean += level[i] / n
     }
 
-    let frontShift = 0
     let frontDelayMs = 0
-    for (const [a, b] of front) {
-      const dt = time[b] - time[a] // > 0: a dociera pierwszy
-      const dl = level[a] - level[b] // > 0: a głośniejszy
-      frontShift = Math.max(frontShift, Math.abs(dt / PRECEDENCE_MS + dl / FULL_SHIFT_DB))
-      frontDelayMs = Math.max(frontDelayMs, Math.abs(dt))
-    }
-    let ambientScore = 0
-    for (const [a, b] of ambient) ambientScore += clamp01(1 - Math.abs(time[a] - time[b]) / ECHO_MS) / ambient.length
-
+    for (const [a, b] of front) frontDelayMs = Math.max(frontDelayMs, Math.abs(time[b] - time[a]))
     let levelDevDb = 0
     for (let i = 0; i < n; i++) levelDevDb = Math.max(levelDevDb, Math.abs(level[i] - mean))
 
@@ -86,37 +97,55 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
     const axis = Math.atan2(center.right - right, center.fwd - fwd)
     const c = Math.cos(axis)
     const s = Math.sin(axis)
-    let angleExcessDeg = 0
     let blurRatio = 0
-    for (const { def, pos } of active) {
+    let surroundInFront = false
+    for (let i = 0; i < n; i++) {
+      const { def, pos } = active[i]
       const df = pos.fwd - fwd
       const dr = pos.right - right
       const f = df * c + dr * s
       const r = -df * s + dr * c
-      let e = 0
       if (def.kind === 'bed' && def.side !== 0) {
-        e = excess(wrapDeg(toDeg(Math.atan2(r, f)) * def.side), def.azimuth.min, def.azimuth.max)
-        blurRatio = Math.max(blurRatio, e / BLUR_BED_DEG)
+        const az = wrapDeg(toDeg(Math.atan2(r, f)) * def.side)
+        blurRatio = Math.max(blurRatio, excess(az, def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
+        if (surround.includes(i) && Math.abs(az) < SURROUND_FRONT_DEG) surroundInFront = true
       } else if (def.kind === 'top') {
-        e = excess(toDeg(Math.atan2(pos.up, f)), def.elevation.min, def.elevation.max)
-        blurRatio = Math.max(blurRatio, e / BLUR_TOP_DEG)
+        blurRatio = Math.max(blurRatio, excess(toDeg(Math.atan2(pos.up, f)), def.elevation.min, def.elevation.max) / BLUR_TOP_DEG)
       }
-      angleExcessDeg = Math.max(angleExcessDeg, e)
     }
 
-    const q = {
-      front: clamp01(1 - frontShift),
-      ambient: ambientScore,
-      level: clamp01(1 - levelDevDb / (2 * LEVEL_LIMIT_DB)),
-      angle: clamp01(1 - blurRatio / 2),
+    const part = (group: number[], limits: readonly [number, number, number], checkSide = true, inFront = false): Part => {
+      let hi = group[0]
+      let lo = group[0]
+      let wrongSide = false
+      for (const i of group) {
+        if (level[i] > level[hi]) hi = i
+        if (level[i] < level[lo]) lo = i
+        if (checkSide && active[i].def.side * (active[i].pos.right - right) < 0) wrongSide = true
+      }
+      // RP22 zakłada wyrównane poziomy. Bez kalibracji porównujemy grupę także z głośnikami przednimi (założenie).
+      if (!calibrated) for (const i of screen) {
+        if (level[i] > level[hi]) hi = i
+        if (level[i] < level[lo]) lo = i
+      }
+      const value = level[hi] - level[lo]
+      const issue = wrongSide ? 'side' : inFront ? 'front' : undefined
+      const raw = spreadLevel(value, limits)
+      return { level: (issue ? Math.max(1, raw - 1) : raw) as Level, value, loudest: active[hi].def, issue }
+    }
+    // Strona liczy się dla otoczenia i sufitu; z przodu L i R wyznaczają tylko szerokość sceny.
+    const parts: Quality['parts'] = { screen: part(screen, SPREAD_DB.screen, false) }
+    if (surround.length) parts.surround = part(surround, SPREAD_DB.surround, true, surroundInFront)
+    if (top.length) parts.top = part(top, SPREAD_DB.top)
+    if (tv) {
+      const value = Math.abs(wrapDeg(toDeg(axis - Math.atan2(tv.right - right, tv.fwd - fwd))))
+      parts.dialog = { level: value <= DIALOG_DEG[0] ? 4 : value <= DIALOG_DEG[1] ? 3 : 2, value }
     }
     return {
-      ...q,
-      score: WEIGHTS.front * q.front + WEIGHTS.level * q.level + WEIGHTS.angle * q.angle + WEIGHTS.ambient * q.ambient,
+      level: Math.min(...Object.values(parts).map((q) => q.level)) as Level,
+      parts,
       margin: Math.min(1 - frontDelayMs / PRECEDENCE_MS, 1 - levelDevDb / LEVEL_LIMIT_DB, 1 - blurRatio),
       frontDelayMs,
-      levelDevDb,
-      angleExcessDeg,
     }
   }
 }
@@ -129,7 +158,8 @@ export interface QualityGrid {
   /** Liczba węzłów wzdłuż right / fwd */
   cols: number
   rows: number
-  score: Float32Array
+  /** Poziom 1–4; 0 poza mapą */
+  level: Uint8Array
   margin: Float32Array
   /** 1, gdy węzeł leży wewnątrz wielokąta głośników na wysokości uszu */
   inside: Uint8Array
@@ -139,8 +169,8 @@ export interface QualityGrid {
 }
 
 /** Siatka ocen na obszarze wyznaczonym przez głośniki na wysokości uszu. */
-export function computeGrid(layout: Layout, sources: Source[], calibrated: boolean, visible: (fwd: number, right: number) => boolean = () => true, step = 0.05): QualityGrid {
-  const evaluate = createEvaluator(layout, sources, calibrated)
+export function computeGrid(layout: Layout, sources: Source[], calibrated: boolean, visible: (fwd: number, right: number) => boolean = () => true, tv: { fwd: number; right: number } | null = null, step = 0.05): QualityGrid {
+  const evaluate = createEvaluator(layout, sources, calibrated, tv)
   const hull = sources
     .filter((s) => s.def.kind === 'bed')
     .map((s) => s.pos)
@@ -152,7 +182,7 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
   const right0 = Math.floor(Math.min(...rs) / step) * step
   const rows = Math.round((Math.ceil(Math.max(...fs) / step) * step - fwd0) / step) + 1
   const cols = Math.round((Math.ceil(Math.max(...rs) / step) * step - right0) / step) + 1
-  const score = new Float32Array(rows * cols)
+  const level = new Uint8Array(rows * cols)
   const margin = new Float32Array(rows * cols).fill(-1)
   const inside = new Uint8Array(rows * cols)
   let valid = 0
@@ -164,7 +194,7 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
       const k = j * cols + i
       const q = evaluate(f, r)
       inside[k] = 1
-      score[k] = q.score
+      level[k] = q.level
       margin[k] = q.margin
       if (q.margin > 0) valid++
     }
@@ -176,7 +206,7 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
     return d
   }
   return {
-    fwd0, right0, step, cols, rows, score, margin, inside,
+    fwd0, right0, step, cols, rows, level, margin, inside,
     validArea: valid * step * step,
     validWidth: extent(0, 1) + extent(0, -1),
     validDepth: extent(1, 0) + extent(-1, 0),

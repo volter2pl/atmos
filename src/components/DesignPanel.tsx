@@ -2,9 +2,10 @@ import { ActionIcon, Alert, Button, Group, SegmentedControl, Select, Stack, Swit
 import { IconAlertTriangle, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
 import { useMemo } from 'react'
 import { getLayout, LAYOUTS } from '../acoustics/layouts'
-import { computeGrid, createEvaluator, headingError, speakerReadouts, type Source, type SpeakerReadout } from '../acoustics/model'
+import { computeGrid, headingError, speakerReadouts, type Source, type SpeakerReadout } from '../acoustics/model'
 import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
+import { Seats } from './Seats'
 import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments, type MapView } from '../store'
 
 const num = (v: number, d = 2) =>
@@ -19,7 +20,6 @@ export function DesignPanel() {
     if (!layout || !sources.length) return null
     return {
       grid: computeGrid(layout, sources, p.calibrated, visibleFrom(segments)),
-      center: createEvaluator(layout, sources, p.calibrated)(0, 0),
       readouts: speakerReadouts(sources),
     }
   }, [layout, sources, p.calibrated, segments])
@@ -46,18 +46,20 @@ export function DesignPanel() {
           </Stack>
           <SegmentedControl
             fullWidth value={p.view} onChange={(v) => p.patch({ view: v as MapView })} aria-label="Widok mapy"
-            data={[{ value: 'heat', label: 'Mapa cieplna' }, { value: 'area', label: 'Obszar' }, { value: 'none', label: 'Ukryj' }]}
+            data={[{ value: 'heat', label: 'Mapa' }, { value: 'area', label: 'Obszar' }, { value: 'none', label: 'Ukryj' }]}
           />
 
+          <Seats layout={layout} sources={sources} segments={segments} />
+
           <div>
-            <Title order={5}>Obszar poprawnego odsłuchu</Title>
+            <Title order={5}>Najdokładniejszy obraz dźwięku</Title>
             {result.grid.validWidth > 0 ? (
               <Text size="sm">
                 Ok. <b>{num(result.grid.validWidth, 1)} m</b> szerokości i <b>{num(result.grid.validDepth, 1)} m</b> głębokości
-                ({num(result.grid.validArea, 1)} m²). Jakość w punkcie odsłuchu: <b>{Math.round(result.center.score * 100)}%</b>.
+                ({num(result.grid.validArea, 1)} m²). Tu kierunki dźwięków są najbliższe zamierzonym. Poza nim nadal słychać dźwięk przestrzenny.
               </Text>
             ) : (
-              <Text size="sm">Punkt odsłuchu nie spełnia kryteriów (jakość {Math.round(result.center.score * 100)}%). Wyrównaj odległości głośników albo skalibruj amplituner.</Text>
+              <Text size="sm">Nawet główne miejsce nie spełnia kryteriów. Wyrównaj odległości głośników albo skalibruj amplituner.</Text>
             )}
           </div>
 

@@ -1,9 +1,10 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
-  defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, type Placements, type Point,
+  defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
+import { PERSON_SPACING, type Person } from './acoustics/seats'
 import { rotateHeading, type Source } from './acoustics/model'
 import { fitToWalls, isBlocked, toSegments, type Segment, type Wall } from './acoustics/walls'
 import { createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
@@ -37,6 +38,8 @@ export interface Project {
   measures: Measure[]
   showMeasures: boolean
   walls: Wall[]
+  /** Dodatkowe osoby; pozycje w px planu, niezależne od głównego miejsca */
+  people: Person[]
 }
 
 /** Stan chwilowy, bez zapisu */
@@ -52,7 +55,7 @@ export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
   symmetric: true, calibrated: true, view: 'heat',
-  measures: [], showMeasures: true, walls: [],
+  measures: [], showMeasures: true, walls: [], people: [],
 }
 const ui: Ui = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null }
 
@@ -72,9 +75,14 @@ interface Actions {
   fitSpeakers: () => void
   addMeasure: (a: Anchor, b: Anchor) => void
   removeMeasure: (id: number) => void
+  addPerson: () => void
+  updatePerson: (id: number, p: Partial<Omit<Person, 'id'>>) => void
+  removePerson: (id: number) => void
   alignToTv: () => void
   restart: () => void
 }
+
+export const MAX_PEOPLE = 12
 
 export const pxPerM = (p: Pick<Project, 'ruler' | 'rulerCm'>) => {
   if (!p.ruler || !p.rulerCm) return null
@@ -99,6 +107,11 @@ export function wallSegments(p: Project): Segment[] {
 const fitted = (p: Project) => {
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   return layout ? fitToWalls(layout, p.placements, wallSegments(p), p.ceiling, p.ear, p.symmetric) : p.placements
+}
+/** Środek telewizora w układzie słuchacza [m]. */
+export function tvLocal(p: Project) {
+  const scale = pxPerM(p)
+  return p.tv && p.listener && scale ? planToLocal(p.tv, p.listener, systemHeading(p), scale) : null
 }
 /** Punkty widoczne ze słuchacza – na nich liczymy mapę. */
 export const visibleFrom = (segs: Segment[]) => (fwd: number, right: number) => !isBlocked({ fwd, right }, segs)
@@ -151,6 +164,19 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     setState({ measures: [...s.measures, createMeasure(id, a, b, speakerPoints(s))] })
   },
   removeMeasure: (id) => setState((s) => ({ measures: s.measures.filter((m) => m.id !== id), hoverMeasure: null })),
+  // Kolejne osoby siadają na przemian po obu stronach głównego miejsca, na pierwszym wolnym.
+  addPerson: () => {
+    const s = getState()
+    const scale = pxPerM(s)
+    if (!s.listener || !scale || s.people.length >= MAX_PEOPLE) return
+    const spots = Array.from({ length: 2 * MAX_PEOPLE + 2 }, (_, i) => (i % 2 ? -1 : 1) * PERSON_SPACING * (Math.floor(i / 2) + 1))
+      .map((right) => localToPlan({ fwd: 0, right }, s.listener!, systemHeading(s), scale))
+    const free = (q: Point) => s.people.every((o) => Math.hypot(o.at.x - q.x, o.at.y - q.y) > (PERSON_SPACING / 2) * scale)
+    const id = Math.max(0, ...s.people.map((o) => o.id)) + 1
+    setState({ people: [...s.people, { id, name: '', at: spots.find(free) ?? spots[0] }] })
+  },
+  updatePerson: (id, next) => setState((s) => ({ people: s.people.map((o) => (o.id === id ? { ...o, ...next } : o)) })),
+  removePerson: (id) => setState((s) => ({ people: s.people.filter((o) => o.id !== id) })),
   resetSpeakers: () => setState(withDefaults(getState())),
   alignToTv: () => {
     const { tv, listener } = getState()

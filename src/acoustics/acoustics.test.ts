@@ -102,15 +102,20 @@ describe('model akustyczny', () => {
   it('po kalibracji punkt odsłuchu ma komplet punktów', () => {
     for (const l of LAYOUTS) {
       const q = createEvaluator(l, sourcesOf(l, defaultPlacements(l, 3)), true)(0, 0)
-      expect(q.score).toBeCloseTo(1)
+      expect(q.level).toBe(4)
       expect(q.margin).toBeCloseTo(1)
     }
   })
   it('ocena maleje z odsunięciem w bok i jest symetryczna', () => {
     const e = createEvaluator(l514, src, true)
-    const s = [0, 0.2, 0.4, 0.6, 0.8].map((r) => e(0, r).score)
-    for (let i = 1; i < s.length; i++) expect(s[i]).toBeLessThan(s[i - 1])
-    expect(e(0.1, 0.5).score).toBeCloseTo(e(0.1, -0.5).score)
+    const s = [0, 0.5, 1, 1.5, 2].map((r) => e(0, r))
+    for (let i = 1; i < s.length; i++) {
+      expect(s[i].level).toBeLessThanOrEqual(s[i - 1].level)
+      expect(s[i].parts.surround!.value).toBeGreaterThan(s[i - 1].parts.surround!.value)
+    }
+    expect(s.at(-1)!.level).toBeLessThan(4)
+    expect(e(0.1, 0.5).level).toBe(e(0.1, -0.5).level)
+    expect(e(0.1, 0.5).parts.surround!.value).toBeCloseTo(e(0.1, -0.5).parts.surround!.value)
   })
   it('największe opóźnienie w parach L–C i C–R zgadza się z ręcznym rachunkiem', () => {
     // L/R: ±26°, 3 m; słuchacz 0,5 m w prawo
@@ -128,7 +133,7 @@ describe('model akustyczny', () => {
   })
   it('bez kalibracji nierówne odległości psują punkt odsłuchu', () => {
     const p = movePlacement(l514, defaultPlacements(l514, 3), 'L', 1.8, -0.9, H, false)
-    expect(createEvaluator(l514, sourcesOf(l514, p), true)(0, 0).score).toBeCloseTo(1)
+    expect(createEvaluator(l514, sourcesOf(l514, p), true)(0, 0).level).toBe(4)
     expect(createEvaluator(l514, sourcesOf(l514, p), false)(0, 0).margin).toBeLessThan(0)
   })
   it('obszar poprawny dla typowego salonu ma rozmiar zgodny z EBU (promień do ok. 0,8 m)', () => {
@@ -147,7 +152,7 @@ describe('model akustyczny', () => {
   })
   it('subwoofer nie wpływa na mapę', () => {
     const p = defaultPlacements(l514, 3)
-    const e = (x: Placements) => createEvaluator(l514, sourcesOf(l514, x), true)(0.3, 0.3).score
-    expect(e({ ...p, SW: { kind: 'sub', fwd: -2, right: 2 } })).toBe(e(p))
+    const e = (x: Placements) => createEvaluator(l514, sourcesOf(l514, x), true)(0.3, 0.3)
+    expect(e({ ...p, SW: { kind: 'sub', fwd: -2, right: 2 } })).toEqual(e(p))
   })
 })

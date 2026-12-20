@@ -43,8 +43,6 @@ export interface Layout {
   speakers: SpeakerDef[]
   /** Sąsiednie pary przednie, między którymi powstaje pozorne źródło (dialogi, muzyka). */
   frontPairs: [string, string][]
-  /** Pozostałe sąsiednie pary: otoczenie i sufit. */
-  ambientPairs: [string, string][]
 }
 
 const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
@@ -65,7 +63,6 @@ const topPair = (code: string, name: string, elevation: AngleRange): SpeakerDef[
 ]
 
 const FRONT_PAIRS: [string, string][] = [['L', 'C'], ['C', 'R']]
-const SURROUND_PAIRS: [string, string][] = [['L', 'Ls'], ['R', 'Rs'], ['Ls', 'Rs']]
 
 export const LAYOUTS: Layout[] = [
   {
@@ -74,7 +71,6 @@ export const LAYOUTS: Layout[] = [
     description: '5 głośników na wysokości uszu, subwoofer, 2 w suficie nad słuchaczem',
     speakers: [...BED_5_1, ...topPair('TM', 'Sufitowy środkowy', { min: 65, ideal: 80, max: 100 })],
     frontPairs: FRONT_PAIRS,
-    ambientPairs: [...SURROUND_PAIRS, ['TML', 'TMR']],
   },
   {
     id: '5.1.4',
@@ -86,7 +82,6 @@ export const LAYOUTS: Layout[] = [
       ...topPair('TR', 'Sufitowy tylny', { min: 125, ideal: 135, max: 150 }),
     ],
     frontPairs: FRONT_PAIRS,
-    ambientPairs: [...SURROUND_PAIRS, ['TFL', 'TFR'], ['TRL', 'TRR'], ['TFL', 'TRL'], ['TFR', 'TRR']],
   },
 ]
 

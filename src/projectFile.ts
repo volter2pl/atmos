@@ -1,8 +1,9 @@
 import { constrain, defaultPlacements, heightAboveEars, placementToLocal, type Placement, type Placements, type Point } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
+import { NAME_LENGTH, type Person } from './acoustics/seats'
 import type { Wall } from './acoustics/walls'
 import type { Anchor, Measure, WallLine } from './measures'
-import { initial, pxPerM, STEPS, type Project } from './store'
+import { initial, MAX_PEOPLE, pxPerM, STEPS, type Project } from './store'
 
 /**
  * Plik projektu: JSON z ustawieniami i obrazem planu, więc wystarcza do odtworzenia projektu na innym komputerze.
@@ -71,6 +72,7 @@ export function parseProject(text: string): Project {
     showMeasures: bool(s.showMeasures, true),
     walls: list(s.walls).flatMap(wall),
     measures: list(s.measures).flatMap(measure),
+    people: list(s.people).flatMap(person).filter((o, i, all) => all.findIndex((x) => x.id === o.id) === i).slice(0, MAX_PEOPLE),
   }
   const layout = typeof s.layoutId === 'string' ? getLayout(s.layoutId) : undefined
   if (layout) {
@@ -112,6 +114,12 @@ function wall(v: unknown): Wall[] {
   const id = num(o?.id, 1, 1e6)
   const points = list(o?.points).map(point)
   return id !== null && points.length > 1 && points.every((q) => q !== null) ? [{ id, points: points as Point[] }] : []
+}
+function person(v: unknown): Person[] {
+  const o = obj(v)
+  const id = num(o?.id, 1, 1e6)
+  const at = point(o?.at)
+  return id !== null && at ? [{ id, name: typeof o?.name === 'string' ? o.name.slice(0, NAME_LENGTH) : '', at }] : []
 }
 function anchor(v: unknown): Anchor | null {
   const o = obj(v)

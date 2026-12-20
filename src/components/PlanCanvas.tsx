@@ -8,11 +8,13 @@ import {
   constrain, heightAboveEars, localToPlan, placementToLocal, planToLocal, snapOrtho, toDeg, toRad, type Point,
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef } from '../acoustics/layouts'
-import { computeGrid, createEvaluator, validContour, type Quality } from '../acoustics/model'
+import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
 import { isBlocked, wallDistances } from '../acoustics/walls'
-import { paintGrid, RAMP_CSS } from '../heatmap'
+import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
+import { LEVEL_COLOR, LEVEL_INK, paintGrid } from '../heatmap'
 import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor, type WallLine } from '../measures'
-import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments } from '../store'
+import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, tvLocal, useProject, visibleFrom, wallSegments } from '../store'
+import { PartRows } from './Seats'
 
 const INK = '#1a1a19'
 const ACCENT = '#184f95'
@@ -132,15 +134,16 @@ export function PlanCanvas() {
   // --- Mapa jakości ---
   const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
   const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
+  const tv = useMemo(() => tvLocal(p), [p.tv, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const grid = useMemo(
-    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments)) : null),
-    [layout, sources, p.calibrated, segments],
+    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments), tv) : null),
+    [layout, sources, p.calibrated, segments, tv],
   )
   const raster = useMemo(() => (grid && p.view !== 'none' ? paintGrid(grid, p.view) : null), [grid, p.view])
   const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
   const evaluate = useMemo(
-    () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated) : null),
-    [layout, sources, p.calibrated],
+    () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated, tv) : null),
+    [layout, sources, p.calibrated, tv],
   )
 
   let probe: Quality | null = null
@@ -253,6 +256,15 @@ export function PlanCanvas() {
                   onMove={(pt) => p.patch({ listener: pt })}
                   onActive={(on) => setDragging(on)}
                 />
+                {p.people.map((o) => {
+                  const l = planToLocal(o.at, p.listener!, heading, scale)
+                  return (
+                    <PersonMark
+                      key={o.id} person={o} u={u} locked={measuring} level={evaluate && !isBlocked(l, segments) ? evaluate(l.fwd, l.right).level : null}
+                      onMove={(at) => p.updatePerson(o.id, { at })} onActive={setDragging}
+                    />
+                  )
+                })}
                 {sources.map((s) => {
                   const pos = localToPlan(s.pos, p.listener!, heading, scale)
                   return (
@@ -377,6 +389,31 @@ function Listener({ at, heading, u, locked, onMove, onActive }: {
   )
 }
 
+function PersonMark({ person, level, u, locked, onMove, onActive }: {
+  person: Person; level: Level | null; u: number; locked: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
+}) {
+  const name = personName(person)
+  return (
+    <KGroup
+      name={`person-${person.id}`} {...person.at} draggable={!locked}
+      onMouseEnter={(e) => setCursorStyle(e, locked ? '' : 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
+      onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
+    >
+      <Circle radius={22 * u} fill="transparent" />
+      <Circle radius={13 * u} fill={level ? LEVEL_COLOR[level] : '#fff'} stroke={TOOL} strokeWidth={2.5 * u} />
+      <KText
+        text={person.name.trim() ? [...name][0].toUpperCase() : String(person.id)} width={26 * u} height={26 * u} x={-13 * u} y={-13 * u}
+        align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={level ? LEVEL_INK[level] : INK}
+      />
+      <Label y={17 * u} listening={false}>
+        <Tag fill="#fff" opacity={0.85} cornerRadius={3 * u} pointerDirection="up" pointerWidth={0} pointerHeight={0} />
+        <KText text={name} fontSize={12 * u} padding={2 * u} fill={INK} fontStyle="bold" />
+      </Label>
+    </KGroup>
+  )
+}
+
 function SpeakerMark({ def, at, u, active, locked, blocked, toCenter, onHover, onDrag, onMove }: {
   def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; blocked: boolean; toCenter: number
   onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
@@ -414,19 +451,12 @@ const setCursorStyle = (e: Konva.KonvaEventObject<MouseEvent>, c: string) => {
   if (el) el.style.cursor = c
 }
 
-const pct = (v: number) => `${Math.round(v * 100)}%`
-
 function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number; h: number }) {
-  const rows: [string, string][] = [
-    ['Obraz przedni', pct(q.front)], ['Poziomy', pct(q.level)], ['Kąty', pct(q.angle)], ['Otoczenie i sufit', pct(q.ambient)],
-  ]
   return (
-    <Paper className="tip" shadow="md" withBorder style={{ left: x + 230 > w ? x - 226 : x + 16, top: Math.min(y + 16, h - 160) }}>
-      <Text size="sm" fw={700}>Jakość {pct(q.score)}</Text>
-      <Text size="xs" c="dimmed" mb={4}>{q.margin > 0 ? 'W obszarze poprawnym' : 'Poza obszarem poprawnym'}</Text>
-      {rows.map(([k, v]) => (
-        <Group key={k} justify="space-between"><Text size="xs">{k}</Text><Text size="xs" className="num">{v}</Text></Group>
-      ))}
+    <Paper className="tip" shadow="md" withBorder style={{ left: x + 270 > w ? x - 266 : x + 16, top: Math.min(y + 16, h - 160) }}>
+      <Text size="sm" fw={700}>{LEVEL_NAME[q.level]}</Text>
+      <Text size="xs" c="dimmed" mb={4}>{q.margin > 0 ? 'W obszarze najdokładniejszego obrazu' : 'Poza obszarem najdokładniejszego obrazu'}</Text>
+      <PartRows q={q} />
     </Paper>
   )
 }
@@ -436,14 +466,18 @@ const Legend = ({ heat }: { heat: boolean }) => (
     <Stack gap={4}>
       {heat && (
         <>
-          <Text size="xs" fw={600}>Jakość odsłuchu</Text>
-          <div className="ramp" style={{ background: RAMP_CSS }} />
-          <Group justify="space-between"><Text size="xs">0%</Text><Text size="xs">50%</Text><Text size="xs">100%</Text></Group>
+          <Text size="xs" fw={600}>Jak tu słychać</Text>
+          {([4, 3, 2, 1] as const).map((l) => (
+            <Group key={l} gap={8} wrap="nowrap">
+              <div className="swatch" style={{ background: LEVEL_COLOR[l] }} />
+              <Text size="xs">{LEVEL_NAME[l]}</Text>
+            </Group>
+          ))}
         </>
       )}
       <Group gap={8} wrap="nowrap">
         <div style={{ width: 22, borderTop: `3px solid ${ACCENT}`, flex: 'none' }} />
-        <Text size="xs">Granica obszaru poprawnego odsłuchu</Text>
+        <Text size="xs">Najdokładniejszy obraz dźwięku</Text>
       </Group>
     </Stack>
   </Paper>

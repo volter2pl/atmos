@@ -8,13 +8,14 @@ Wczytaj plan salonu, wskaż telewizor i kanapę, a program rozstawi głośniki z
 
 Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza komputera.
 
-![Plan salonu z układem 5.1.4, mapą jakości odsłuchu i miarką od ściany do głośnika](docs/screenshot.png)
+![Plan salonu z układem 5.1.4, mapą odsłuchu i ocenami miejsc trzech domowników](docs/screenshot.png)
 
 ## Co potrafi
 
 - **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem.
 - **Pilnuje kątów Dolby.** Głośnika nie da się wysunąć poza zalecany zakres, a podczas przeciągania widać dozwolony obszar.
-- **Pokazuje, gdzie usiąść.** Mapa cieplna zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
+- **Pokazuje, gdzie usiąść.** Mapa z czterema poziomami zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
+- **Sprawdza miejsca całej rodziny.** Dodaj domowników na planie, a program powie, jak słyszy każdy z nich, dlaczego i co poprawić.
 - **Zna Twoje ściany.** Zaznacz je na planie, a program dosunie głośniki do pokoju, ostrzeże, gdy któryś wypadnie za ścianą, i przytnie mapę.
 - **Daje wymiary do montażu.** Odległości od ścian widać przy każdym głośniku, a miarką zmierzysz resztę.
 - **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
@@ -30,10 +31,11 @@ Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja
 3. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
 4. Jeśli chcesz, zaznacz ściany.
 5. Wybierz układ i dopasuj głośniki do swojego pokoju.
+6. Dodaj osoby, które oglądają z Tobą, i przeciągnij je na ich miejsca.
 
 ## Skąd biorą się wyniki
 
-Kąty pochodzą z oficjalnych kart Dolby. Mapa uwzględnia czas dotarcia, poziom i kierunek dźwięku z każdego głośnika, a progi opierają się na wytycznych EBU oraz publikacjach AES i IEEE. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md).
+Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i kierunek dźwięku z każdego głośnika, a progi różnic głośności pochodzą ze standardu CEDIA/CTA-RP22. Zamiast procentów pokazujemy opisowe poziomy, bo badania nie pozwalają uczciwie policzyć „procentu zanurzenia”. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md). Przegląd badań, na których opierają się oceny miejsc, jest w [docs/badanie-miejsca-odsluchu.md](docs/badanie-miejsca-odsluchu.md).
 
 Model nie uwzględnia odbić, mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 
@@ -53,6 +55,7 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/acoustics/layouts.ts` – definicje układów; nowy układ to nowy wpis w tym pliku
 - `src/acoustics/geometry.ts` – pozycje, blokada kątów i symetria
 - `src/acoustics/model.ts` – ocena jakości odsłuchu
+- `src/acoustics/seats.ts` – miejsca osób: opis oceny i podpowiedzi
 - `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs
 
