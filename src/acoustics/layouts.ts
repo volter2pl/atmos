@@ -2,6 +2,7 @@
  * Definicje układów głośników. Wszystkie kąty pochodzą z kart Dolby w /notes:
  *  - 5.1.4: sell-sheet-5.1.4-mounted.pdf
  *  - 5.1.2: 5_1_2_overhead_speakers_setup.pdf
+ *  - 5.1.4 z głośnikami Dolby Atmos Enabled: 5_1_4_atmos_enabled_speaker_setup.pdf
  *
  * Nowy układ = nowy wpis w LAYOUTS; reszta aplikacji nie wymaga zmian.
  */
@@ -30,11 +31,20 @@ export interface TopDef extends Base {
   kind: 'top'
   elevation: AngleRange
 }
+/**
+ * Głośnik Dolby Atmos Enabled: przetwornik skierowany w górę, dźwięk dociera do słuchacza po odbiciu od sufitu.
+ * Stoi na głośniku `host` albo obok niego; Dolby nie podaje dla niego kątów, tylko miejsce (karta 5.1.4 Enabled).
+ * Fizyka odbicia: src/acoustics/reflection.ts.
+ */
+export interface ReflectedDef extends Base {
+  kind: 'reflected'
+  host: string
+}
 /** Subwoofer: Dolby nie podaje kątów, bas nie jest kierunkowy. */
 export interface SubDef extends Base {
   kind: 'sub'
 }
-export type SpeakerDef = BedDef | TopDef | SubDef
+export type SpeakerDef = BedDef | TopDef | ReflectedDef | SubDef
 
 export interface Layout {
   id: string
@@ -62,6 +72,12 @@ const topPair = (code: string, name: string, elevation: AngleRange): SpeakerDef[
   { kind: 'top', id: `${code}R`, label: `${code}R`, name: `${name} prawy`, side: 1, mirror: `${code}L`, elevation },
 ]
 
+/** Para Atmos Enabled na głośnikach `host`L/R; oznaczenia jak w amplitunerach (Front/Surround Dolby). */
+const enabledPair = (code: string, name: string, hostL: string, hostR: string): SpeakerDef[] => [
+  { kind: 'reflected', id: `${code}L`, label: `${code}L`, name: `${name} lewy`, side: -1, mirror: `${code}R`, host: hostL },
+  { kind: 'reflected', id: `${code}R`, label: `${code}R`, name: `${name} prawy`, side: 1, mirror: `${code}L`, host: hostR },
+]
+
 const FRONT_PAIRS: [string, string][] = [['L', 'C'], ['C', 'R']]
 
 export const LAYOUTS: Layout[] = [
@@ -83,6 +99,19 @@ export const LAYOUTS: Layout[] = [
     ],
     frontPairs: FRONT_PAIRS,
   },
+  {
+    id: '5.1.4-enabled',
+    name: '5.1.4 – głośniki Dolby Atmos Enabled',
+    description: '5 głośników na wysokości uszu, subwoofer, 4 moduły odbijające dźwięk od sufitu: na przednich L/R i na surroundach',
+    speakers: [
+      ...BED_5_1,
+      ...enabledPair('FD', 'Atmos Enabled przedni', 'L', 'R'),
+      ...enabledPair('SD', 'Atmos Enabled surround', 'Ls', 'Rs'),
+    ],
+    frontPairs: FRONT_PAIRS,
+  },
 ]
+
+export const hasKind = (layout: Layout, kind: SpeakerDef['kind']) => layout.speakers.some((s) => s.kind === kind)
 
 export const getLayout = (id: string) => LAYOUTS.find((l) => l.id === id)

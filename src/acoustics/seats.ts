@@ -1,6 +1,7 @@
 import type { Point } from './geometry'
 import type { Layout } from './layouts'
 import { createEvaluator, SHIFT_NOTICE_MS, type Level, type PartId, type Quality, type Source } from './model'
+import { ceilingOf, ENABLED, imageSource } from './reflection'
 import { isBlocked, type Segment } from './walls'
 
 /** Miejsce domownika na planie. */
@@ -16,15 +17,17 @@ export const PERSON_SPACING = 0.6
 export const personName = (p: Person) => p.name.trim() || `Osoba ${p.id}`
 
 export const LEVEL_NAME: Record<Level, string> = { 4: 'Bardzo dobrze', 3: 'Dobrze', 2: 'Słabiej', 1: 'Dominuje bliski głośnik' }
-export const PART_NAME: Record<PartId, string> = { dialog: 'Dialogi przy ekranie', screen: 'Dźwięk z przodu', surround: 'Otoczenie', top: 'Sufit' }
+export const PART_NAME: Record<PartId, string> = {
+  dialog: 'Dialogi przy ekranie', screen: 'Dźwięk z przodu', surround: 'Otoczenie', top: 'Sufit', reflection: 'Odbicie od sufitu',
+}
 /** Kolejność wyświetlania */
-export const PARTS: PartId[] = ['dialog', 'screen', 'surround', 'top']
+export const PARTS: PartId[] = ['dialog', 'screen', 'surround', 'top', 'reflection']
 
 const num = (v: number, d = 1) => v.toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })
 
 /** Część, która wyznacza ocenę; przy remisie ta, którą najłatwiej poprawić. */
 export const weakestPart = (q: Quality): PartId =>
-  (['surround', 'top', 'screen', 'dialog'] as const).find((id) => q.parts[id]?.level === q.level)!
+  (['surround', 'top', 'reflection', 'screen', 'dialog'] as const).find((id) => q.parts[id]?.level === q.level)!
 
 /** Dlaczego ocena nie jest najwyższa. */
 export function reason(q: Quality): string {
@@ -36,6 +39,12 @@ export function reason(q: Quality): string {
   const id = weakestPart(q)
   const part = q.parts[id]!
   if (id === 'dialog') return `Głos z głośnika centralnego słychać ${num(part.value, 0)}° obok obrazu.`
+  if (id === 'reflection') {
+    const who = part.speaker!.name
+    return part.value < 0
+      ? `${who}: dźwięk prosto z głośnika jest tu głośniejszy od odbicia, więc efekt sufitu słychać z wysokości głośnika.`
+      : `${who}: odbicie od sufitu przewyższa dźwięk prosto z głośnika tylko o ${num(part.value)} dB, więc dźwięk z góry jest częściowo ściągnięty w dół.`
+  }
   if (part.issue === 'side') return id === 'top' ? 'Głośniki sufitowe słychać tylko z jednej strony.' : 'Oba surroundy słychać z tej samej strony.'
   if (part.issue === 'front') return 'Surround słychać bardziej z przodu niż z boku.'
   return `${part.loudest!.name} gra tu głośniej od pozostałych (różnica ${num(part.value)} dB).`
@@ -47,11 +56,13 @@ interface Setup {
   calibrated: boolean
   tv: { fwd: number; right: number } | null
   segments: Segment[]
+  /** Wysokość uszu nad podłogą [m]; potrzebna do granicy „połowa ściany” dla Atmos Enabled */
+  ear?: number
 }
 const MAX_SURROUND_SHIFT = 1.5 // m; dalsze odsuwanie rzadko jest możliwe w salonie – założenie
 
 /** Najprostsza zmiana, która podnosi ocenę tego miejsca w tym samym modelu, albo null. Dla dialogów to wskazówka ogólna. */
-export function suggestion({ layout, sources, calibrated, tv, segments }: Setup, fwd: number, right: number): string | null {
+export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.2 }: Setup, fwd: number, right: number): string | null {
   const evaluate = createEvaluator(layout, sources, calibrated, tv)
   const q = evaluate(fwd, right)
   if (q.level === 4) return null
@@ -59,16 +70,34 @@ export function suggestion({ layout, sources, calibrated, tv, segments }: Setup,
 
   const weak = weakestPart(q)
   if (weak === 'dialog') return 'Ustaw głośnik centralny przy telewizorze.'
+  if (weak === 'reflection') {
+    // Wyżej postawiony przetwornik mniej świeci prosto w uszy (Dolby: na wysokości uszu albo trochę wyżej,
+    // ale nie wyżej niż połowa ściany).
+    const mods = sources.filter((s) => s.image)
+    const h = ceilingOf(mods[0].pos, mods[0].image!)
+    const limit = ENABLED.maxWallFraction * (h + ear) - ear
+    const start = Math.max(...mods.map((s) => s.pos.up))
+    for (let cm = Math.round(start * 100) + 5; cm <= limit * 100 + 1e-6; cm += 5) {
+      const raised = sources.map((s) => (s.image ? { ...s, pos: { ...s.pos, up: cm / 100 }, image: imageSource({ ...s.pos, up: cm / 100 }, h) } : s))
+      if (createEvaluator(layout, raised, calibrated, tv)(fwd, right).level > q.level)
+        return `Postaw głośniki Atmos Enabled wyżej: przetwornik ${num(ear + cm / 100, 2)} m nad podłogą, ${cm} cm nad uszami (Dolby: nie wyżej niż połowa ściany).`
+    }
+  }
   if (weak === 'surround') {
     const isSurround = (s: Source) => s.def.kind === 'bed' && !layout.frontPairs.flat().includes(s.def.id)
     const surrounds = sources.filter(isSurround)
+    const ids = surrounds.map((s) => s.def.id)
+    // Moduły Atmos Enabled stojące na surroundach jadą razem z nimi.
+    const carried = (s: Source) => isSurround(s) || (s.def.kind === 'reflected' && ids.includes(s.def.host))
     const start = Math.min(...surrounds.map((s) => Math.hypot(s.pos.fwd, s.pos.right)))
     // Dziesiąte części metra, bo tyle pokazujemy w podpowiedzi.
     for (let k = Math.floor(start * 10) + 1; k <= (start + MAX_SURROUND_SHIFT) * 10; k++) {
       const moved = sources.map((s) => {
         const d = Math.hypot(s.pos.fwd, s.pos.right)
         const f = Math.max(1, k / 10 / d)
-        return isSurround(s) ? { ...s, pos: { ...s.pos, fwd: s.pos.fwd * f, right: s.pos.right * f } } : s
+        if (!carried(s)) return s
+        const pos = { ...s.pos, fwd: s.pos.fwd * f, right: s.pos.right * f }
+        return s.image ? { ...s, pos, image: imageSource(pos, ceilingOf(s.pos, s.image)) } : { ...s, pos }
       })
       if (moved.some((s) => isSurround(s) && isBlocked(s.pos, segments))) break
       if (createEvaluator(layout, moved, calibrated, tv)(fwd, right).level > q.level)

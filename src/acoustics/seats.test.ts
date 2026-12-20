@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { defaultPlacements, heightAboveEars, placementToLocal, type Placements } from './geometry'
-import { getLayout, LAYOUTS, type Layout } from './layouts'
-import { computeGrid, createEvaluator, type Source } from './model'
+import { defaultPlacements, heightAboveEars, type Placements } from './geometry'
+import { getLayout, hasKind, LAYOUTS, type Layout } from './layouts'
+import { computeGrid, createEvaluator, toSources } from './model'
 import { reason, suggestion, weakestPart } from './seats'
 import type { Segment } from './walls'
 
@@ -11,12 +11,12 @@ const setup = (layout: Layout, distance: number, surround = distance) => {
     ...defaultPlacements(layout, distance),
     Ls: { kind: 'bed', azimuth: -115, distance: surround }, Rs: { kind: 'bed', azimuth: 115, distance: surround },
   }
-  const sources: Source[] = layout.speakers.map((def) => ({ def, pos: placementToLocal(p[def.id], H) }))
+  const sources = toSources(layout, p, H)
   return { layout, sources, calibrated: true, tv: { fwd: distance, right: 0 }, segments: [] as Segment[] }
 }
 const rate = (s: ReturnType<typeof setup>, fwd: number, right: number) => createEvaluator(s.layout, s.sources, s.calibrated, s.tv)(fwd, right)
 
-describe.each(LAYOUTS)('scenariusze kontrolne $id', (layout) => {
+describe.each(LAYOUTS.filter((l) => hasKind(l, 'top')))('scenariusze kontrolne $id', (layout) => {
   it('układ domyślny i TV 4 m: boki kanapy bardzo dobrze', () => {
     for (const d of [3, 4])
       for (const r of [-0.6, 0, 0.6]) expect(rate(setup(layout, d), 0, r).level).toBe(4)

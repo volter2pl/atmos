@@ -1,5 +1,5 @@
 import {
-  heightAboveEars, MIN_DISTANCE, MIN_LATERAL, placementToLocal, planToLocal, toDeg, type Placement, type Placements, type Point,
+  carryModules, heightAboveEars, MIN_DISTANCE, MIN_LATERAL, placementToLocal, planToLocal, toDeg, type Placement, type Placements, type Point,
 } from './geometry'
 import type { Layout, SpeakerDef } from './layouts'
 
@@ -101,7 +101,8 @@ function fitOne(def: SpeakerDef, p: Placement, segs: Segment[], h: number): Plac
     const k = l > 0 ? Math.min(1, Math.max(0, room(zero, pos, segs)) / l) : 1
     return { ...p, fwd: p.fwd * k, right: p.right * k }
   }
-  if (def.kind !== 'top') return p
+  // Moduły Atmos Enabled jadą za swoim głośnikiem (carryModules).
+  if (def.kind !== 'top' || p.kind !== 'top') return p
   // Sufitowe: najpierw przód–tył w zakresie kątów Dolby, potem rozstaw na boki.
   let { elevation } = p
   const maxFwd = room(zero, { fwd: Math.sign(pos.fwd) || 1, right: 0 }, segs)
@@ -116,7 +117,7 @@ function fitOne(def: SpeakerDef, p: Placement, segs: Segment[], h: number): Plac
 }
 
 /**
- * Dosuwa głośniki do pokoju bez wychodzenia poza kąty Dolby. Głośniki, które się mieszczą, zostają na miejscu.
+ * Dosuwa głośniki do pokoju bez wychodzenia poza kąty Dolby. Moduły Atmos Enabled przesuwają się razem ze swoimi głośnikami. Głośniki, które się mieszczą, zostają na miejscu.
  * Przy symetrii para (a dla sufitu wszystkie) przyjmuje ciaśniejszy z wymiarów.
  */
 export function fitToWalls(
@@ -126,7 +127,10 @@ export function fitToWalls(
   const h = heightAboveEars(ceiling, ear)
   const out: Placements = {}
   for (const def of layout.speakers) if (placements[def.id]) out[def.id] = fitOne(def, placements[def.id], segs, h)
-  if (!symmetric) return out
+  if (!symmetric) {
+    carryModules(layout, placements, out, h)
+    return out
+  }
   const tops = Object.values(out).flatMap((p) => (p.kind === 'top' ? [Math.abs(p.lateral)] : []))
   const topsMoved = Object.keys(out).some((id) => {
     const [a, b] = [out[id], placements[id]]
@@ -144,6 +148,8 @@ export function fitToWalls(
       result[def.id] = { ...p, lateral: def.side * Math.min(...tops) }
     }
   }
+  // Moduły Atmos Enabled jadą razem ze swoimi głośnikami.
+  carryModules(layout, placements, result, h)
   return result
 }
 

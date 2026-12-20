@@ -28,7 +28,7 @@ Plan możesz obejrzeć: w przeglądarce zrzutem ekranu, w Node przez atmos.plan.
 Wyniki podają {x, y} i {fwd, right}, gdy są znane; atmos.convert(punkt) dodaje piksele.
 Głośniki: up = wysokość nad uszami. Kierunki na planie (heading.deg): 0° = w prawo, 90° = w dół, zgodnie ze wskazówkami zegara.
 Kąty głośników są w konwencji Dolby, bez znaku strony: azymut od osi patrzenia (L 22–30°, Ls 110–120°…),
-elewacja sufitowych w rzucie bocznym (0° = przód, 90° = nad głową, 180° = tył).
+elewacja sufitowych w rzucie bocznym (0° = przód, 90° = nad głową, 180° = tył); dla Atmos Enabled to elewacja punktu odbicia.
 Pozycje głośników są zapisane względem słuchacza: przesunięcie lub obrót słuchacza przenosi cały układ.`,
 
   model: `Ocena miejsca (evaluate, probe, map) – ten sam model co w interfejsie; źródła: docs/akustyka.md.
@@ -39,13 +39,18 @@ Ocena miejsca = najsłabsza z części:
   dialog    kąt między głosem z C a obrazem [deg]: ≤11° → 4, ≤20° → 3, więcej → 2
   screen    różnica poziomów L/C/R [dB]
   surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony) lub 'front' (słychać z przodu) obniża o 1
-  top       różnica poziomów sufitowych [dB]; issue 'side' obniża o 1
+  top       różnica poziomów sufitowych i Atmos Enabled [dB]; issue 'side' obniża o 1
+  reflection  tylko Atmos Enabled: o ile odbicie od sufitu przewyższa dźwięk prosto z głośnika [dB], dla najsłabszego
+            modułu (speaker): ≥6 → 4, ≥3 → 3, ≥0 → 2, mniej → 1 (głośnik słychać z jego wysokości)
 Progi różnic: CEDIA/CTA-RP22. calibrated = amplituner wyrównał czas i poziom w głównym miejscu; bez tego
 różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdokładniejszego obrazu (sweetSpot).
 
 Model liczy tylko dźwięk bezpośredni: bez odbić, mebli, rezonansów i basu (subwoofer nie wpływa na ocenę).
+Wyjątek: Atmos Enabled. Sufit działa jak lustro (źródło pozorne nad sufitem), przetwornik pochylony 20° od pionu
+w stronę głównego miejsca, kierunkowość = minimum wymagane przez Dolby (10 dB mniej w stronę słuchacza).
 Kąty Dolby są twardym ograniczeniem: ruch poza zakres jest przycinany (speakers.move zwraca clamped).
-Uwagi (warnings[].code): off-tv, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall.`,
+Uwagi (warnings[].code): off-tv, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,
+  enabled-ceiling, enabled-near-seat, enabled-too-high (te trzy tylko dla Atmos Enabled).`,
 
   cli: `Node (bez przeglądarki), z katalogu repozytorium:
 

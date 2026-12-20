@@ -1,11 +1,11 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
-  defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, type Placements, type Point,
+  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, setModuleHeight, snapModules, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
-import { rotateHeading, type Source } from './acoustics/model'
+import { rotateHeading, toSources, type Source } from './acoustics/model'
 import { fitToWalls, isBlocked, toSegments, type Segment, type Wall } from './acoustics/walls'
 import { createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
 import type { ImportedPlan } from './planImport'
@@ -35,6 +35,8 @@ export interface Project {
   /** Przesuwanie miejsca odsłuchu przesuwa też telewizor */
   tvFollows: boolean
   calibrated: boolean
+  /** Atmos Enabled wbudowane w głośniki: przetwornik zawsze na swoim głośniku; wyłączone = moduły nakładane, do 0,9 m obok */
+  enabledIntegrated: boolean
   measures: Measure[]
   showMeasures: boolean
   /** Dodatkowe osoby widoczne na planie */
@@ -58,7 +60,7 @@ interface Ui {
 export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
-  symmetric: true, tvFollows: false, calibrated: true,
+  symmetric: true, tvFollows: false, calibrated: true, enabledIntegrated: true,
   measures: [], showMeasures: true, showPeople: true, walls: [], people: [],
 }
 const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null } satisfies Partial<Ui>
@@ -90,6 +92,10 @@ interface Actions {
   moveListener: (listener: Point) => void
   selectLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
+  /** Wysokość przetwornika Atmos Enabled nad podłogą [m]; id = null – wszystkie moduły */
+  setModuleHeight: (height: number, id?: string | null) => void
+  /** Przełącza głośniki wbudowane / moduły nakładane; wbudowane wracają na swoje głośniki */
+  setEnabledIntegrated: (on: boolean) => void
   resetSpeakers: () => void
   addWallPoint: (p: Point) => void
   undoWallPoint: () => void
@@ -178,7 +184,19 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const s = getState()
     const layout = s.layoutId ? getLayout(s.layoutId) : undefined
     if (!layout) return
+    // Przetwornika wbudowanego w głośnik nie da się odsunąć – jedzie z głośnikiem.
+    if (s.enabledIntegrated && layout.speakers.find((d) => d.id === id)?.kind === 'reflected') return
     setState({ placements: movePlacement(layout, s.placements, id, fwd, right, heightAboveEars(s.ceiling, s.ear), s.symmetric) })
+  },
+  setModuleHeight: (height, id = null) => {
+    const s = getState()
+    const layout = s.layoutId ? getLayout(s.layoutId) : undefined
+    if (layout) setState({ placements: setModuleHeight(layout, s.placements, height - s.ear, id, s.symmetric) })
+  },
+  setEnabledIntegrated: (on) => {
+    const s = getState()
+    const layout = s.layoutId ? getLayout(s.layoutId) : undefined
+    setState({ enabledIntegrated: on, ...(on && layout ? { placements: snapModules(layout, s.placements, heightAboveEars(s.ceiling, s.ear)) } : {}) })
   },
   addWallPoint: (pt) => {
     const { walls, activeWall } = getState()
@@ -227,10 +245,7 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
 export function sourcesOf(p: Project): Source[] {
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   if (!layout) return []
-  const h = heightAboveEars(p.ceiling, p.ear)
-  return layout.speakers
-    .filter((def) => p.placements[def.id])
-    .map((def) => ({ def, pos: placementToLocal(p.placements[def.id], h) }))
+  return toSources(layout, p.placements, heightAboveEars(p.ceiling, p.ear))
 }
 
 /** Środki głośników w pikselach planu. */

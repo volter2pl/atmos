@@ -4,13 +4,12 @@ import {
   type Placements,
 } from './geometry'
 import { LAYOUTS, getLayout, type Layout } from './layouts'
-import { computeGrid, createEvaluator, speakerReadouts, validContour, type Source } from './model'
+import { computeGrid, createEvaluator, speakerReadouts, toSources, validContour, type Source } from './model'
 
 const H = heightAboveEars(2.6, 1.2)
 const l512 = getLayout('5.1.2')!
 const l514 = getLayout('5.1.4')!
-const sourcesOf = (layout: Layout, p: Placements, h = H): Source[] =>
-  layout.speakers.map((def) => ({ def, pos: placementToLocal(p[def.id], h) }))
+const sourcesOf = (layout: Layout, p: Placements, h = H): Source[] => toSources(layout, p, h)
 const bed = (p: Placements, id: string) => {
   const v = p[id]
   if (v.kind !== 'bed') throw new Error(id)
@@ -102,7 +101,10 @@ describe('model akustyczny', () => {
   it('po kalibracji punkt odsłuchu ma komplet punktów', () => {
     for (const l of LAYOUTS) {
       const q = createEvaluator(l, sourcesOf(l, defaultPlacements(l, 3)), true)(0, 0)
-      expect(q.level).toBe(4)
+      // Atmos Enabled na wysokości uszu: odbicie przewyższa przeciek o ok. 5 dB, mniej niż 6 dB z badań Lee
+      // (reflection.test.ts), więc nawet główne miejsce ma „dobrze”. Pozostałe części są pełne.
+      expect(q.level).toBe(l.id === '5.1.4-enabled' ? 3 : 4)
+      for (const [id, part] of Object.entries(q.parts)) if (id !== 'reflection') expect(part.level, `${l.id} ${id}`).toBe(4)
       expect(q.margin).toBeCloseTo(1)
     }
   })

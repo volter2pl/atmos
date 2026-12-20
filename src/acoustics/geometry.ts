@@ -1,4 +1,5 @@
 import type { Layout, SpeakerDef } from './layouts'
+import { ENABLED } from './reflection'
 
 /**
  * Układ lokalny słuchacza [m]: początek w punkcie odsłuchu na wysokości uszu,
@@ -18,6 +19,8 @@ export interface Point {
 export type Placement =
   | { kind: 'bed'; azimuth: number; distance: number }
   | { kind: 'top'; elevation: number; lateral: number }
+  /** Atmos Enabled: pozycja względem słuchacza, up = wysokość przetwornika nad uszami */
+  | { kind: 'reflected'; fwd: number; right: number; up: number }
   | { kind: 'sub'; fwd: number; right: number }
 export type Placements = Record<string, Placement>
 
@@ -45,14 +48,36 @@ export function placementToLocal(p: Placement, h: number): Local {
       return { fwd: p.distance * Math.cos(toRad(p.azimuth)), right: p.distance * Math.sin(toRad(p.azimuth)), up: 0 }
     case 'top':
       return { fwd: h / Math.tan(toRad(p.elevation)), right: p.lateral, up: h }
+    case 'reflected':
+      return { fwd: p.fwd, right: p.right, up: p.up }
     case 'sub':
       return { fwd: p.fwd, right: p.right, up: 0 }
   }
 }
 
-/** Najbliższa dozwolona pozycja dla wskazanego punktu. To tu blokujemy wyjście poza kąty Dolby. */
-export function constrain(def: SpeakerDef, fwd: number, right: number, h: number): Placement {
+/** Moduł Atmos Enabled stoi na swoim głośniku albo najwyżej ENABLED.hostMax od niego (Dolby). */
+function constrainReflected(host: Placement | undefined, fwd: number, right: number, up: number, h: number): Placement {
+  if (!host) return { kind: 'reflected', fwd, right, up }
+  const c = placementToLocal(host, h)
+  const d = Math.hypot(fwd - c.fwd, right - c.right)
+  const k = d > ENABLED.hostMax ? ENABLED.hostMax / d : 1
+  let f = c.fwd + (fwd - c.fwd) * k
+  let r = c.right + (right - c.right) * k
+  const l = Math.hypot(f, r)
+  if (l < MIN_DISTANCE) [f, r] = l > 1e-9 ? [(f / l) * MIN_DISTANCE, (r / l) * MIN_DISTANCE] : [c.fwd, c.right]
+  return { kind: 'reflected', fwd: f, right: r, up }
+}
+
+/**
+ * Najbliższa dozwolona pozycja dla wskazanego punktu. To tu blokujemy wyjście poza kąty Dolby.
+ * placements są potrzebne tylko modułom Atmos Enabled (pozycja głośnika, na którym stoją, i ich wysokość).
+ */
+export function constrain(def: SpeakerDef, fwd: number, right: number, h: number, placements: Placements = {}): Placement {
   if (def.kind === 'sub') return { kind: 'sub', fwd, right }
+  if (def.kind === 'reflected') {
+    const cur = placements[def.id]
+    return constrainReflected(placements[def.host], fwd, right, cur?.kind === 'reflected' ? cur.up : 0, h)
+  }
 
   if (def.kind === 'top') {
     const elevation = clamp(toDeg(Math.atan2(h, fwd)), def.elevation.min, def.elevation.max)
@@ -79,6 +104,8 @@ export function mirrorPlacement(p: Placement): Placement {
       return { ...p, azimuth: -p.azimuth }
     case 'top':
       return { ...p, lateral: -p.lateral }
+    case 'reflected':
+      return { ...p, right: -p.right }
     case 'sub':
       return { ...p, right: -p.right }
   }
@@ -89,9 +116,16 @@ export function movePlacement(
 ): Placements {
   const def = layout.speakers.find((s) => s.id === id)
   if (!def) return placements
-  const next = constrain(def, fwd, right, h)
+  const next = constrain(def, fwd, right, h, placements)
   const out = { ...placements, [id]: next }
-  if (symmetric && def.mirror) out[def.mirror] = mirrorPlacement(next)
+  if (symmetric && def.mirror) {
+    const m = layout.speakers.find((s) => s.id === def.mirror)
+    // Moduł Atmos Enabled odbijamy, ale pilnujemy też odległości od jego własnego głośnika.
+    out[def.mirror] = m?.kind === 'reflected' && next.kind === 'reflected'
+      ? { ...constrain(m, next.fwd, -next.right, h, placements), up: next.up } as Placement
+      : mirrorPlacement(next)
+  }
+  carryModules(layout, placements, out, h, [id, ...(symmetric && def.mirror ? [def.mirror] : [])])
   // Głośniki sufitowe tej samej strony trzymają wspólną linię równoległą do osi telewizora.
   if (symmetric && next.kind === 'top') {
     for (const s of layout.speakers) {
@@ -103,21 +137,68 @@ export function movePlacement(
 }
 
 /**
+ * Moduły Atmos Enabled jadą razem z głośnikiem, na którym stoją: przesuwamy je o tyle samo co głośnik
+ * i pilnujemy odległości od niego. `skip` – moduły przesunięte ręcznie w tym kroku. Zmienia `after`.
+ */
+export function carryModules(layout: Layout, before: Placements, after: Placements, h: number, skip: string[] = []) {
+  for (const s of layout.speakers) {
+    const p = after[s.id]
+    if (s.kind !== 'reflected' || p?.kind !== 'reflected' || skip.includes(s.id)) continue
+    const [a, b] = [before[s.host], after[s.host]]
+    if (!a || !b || a === b) continue
+    const [la, lb] = [placementToLocal(a, h), placementToLocal(b, h)]
+    after[s.id] = constrainReflected(b, p.fwd + lb.fwd - la.fwd, p.right + lb.right - la.right, p.up, h)
+  }
+}
+
+/** Głośniki zintegrowane: przetwornik Atmos Enabled stoi dokładnie na swoim głośniku. */
+export function snapModules(layout: Layout, placements: Placements, h: number): Placements {
+  const out = { ...placements }
+  for (const s of layout.speakers) {
+    const p = out[s.id]
+    if (s.kind !== 'reflected' || p?.kind !== 'reflected' || !out[s.host]) continue
+    const host = placementToLocal(out[s.host], h)
+    out[s.id] = { ...p, fwd: host.fwd, right: host.right }
+  }
+  return out
+}
+
+/** Ustawia wysokość przetwornika nad uszami modułom Atmos Enabled (wszystkim albo jednemu i przy symetrii jego parze). */
+export function setModuleHeight(layout: Layout, placements: Placements, up: number, id: string | null, symmetric: boolean): Placements {
+  const def = id ? layout.speakers.find((s) => s.id === id) : undefined
+  const ids = id ? [id, ...(symmetric && def?.mirror ? [def.mirror] : [])] : layout.speakers.map((s) => s.id)
+  const out = { ...placements }
+  for (const k of ids) {
+    const p = out[k]
+    if (p?.kind === 'reflected') out[k] = { ...p, up }
+  }
+  return out
+}
+
+/**
  * Ustawienie startowe: kąty zalecane, głośniki równo odległe od słuchacza (zalecenie Dolby),
- * sufitowe w linii z przednimi L/R – tak jak na kartach Dolby.
+ * sufitowe w linii z przednimi L/R – tak jak na kartach Dolby. Moduły Atmos Enabled stoją na swoich głośnikach,
+ * z przetwornikiem na wysokości uszu (Dolby: na wysokości uszu albo trochę wyżej).
  */
 export function defaultPlacements(layout: Layout, distance: number): Placements {
   const d = clamp(distance, 1, MAX_DISTANCE)
   const front = layout.speakers.find((s) => s.id === 'L')
   const frontAngle = front?.kind === 'bed' ? front.azimuth.ideal : 26
   const lateral = d * Math.sin(toRad(frontAngle))
-  return Object.fromEntries(
-    layout.speakers.map((s): [string, Placement] => {
-      if (s.kind === 'bed') return [s.id, { kind: 'bed', azimuth: s.azimuth.ideal * (s.side || 1), distance: d }]
-      if (s.kind === 'top') return [s.id, { kind: 'top', elevation: s.elevation.ideal, lateral: s.side * lateral }]
-      return [s.id, { kind: 'sub', fwd: d * 0.97, right: -lateral * 0.6 }]
+  const out: Placements = Object.fromEntries(
+    layout.speakers.flatMap((s): [string, Placement][] => {
+      if (s.kind === 'bed') return [[s.id, { kind: 'bed', azimuth: s.azimuth.ideal * (s.side || 1), distance: d }]]
+      if (s.kind === 'top') return [[s.id, { kind: 'top', elevation: s.elevation.ideal, lateral: s.side * lateral }]]
+      if (s.kind === 'sub') return [[s.id, { kind: 'sub', fwd: d * 0.97, right: -lateral * 0.6 }]]
+      return []
     }),
   )
+  for (const s of layout.speakers) {
+    if (s.kind !== 'reflected' || !out[s.host]) continue
+    const host = placementToLocal(out[s.host], 0)
+    out[s.id] = { kind: 'reflected', fwd: host.fwd, right: host.right, up: 0 }
+  }
+  return out
 }
 
 /** Plan ma oś y w dół; heading = kąt kierunku patrzenia w układzie planu [rad]. */

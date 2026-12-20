@@ -1,6 +1,7 @@
 import { planToLocal } from './acoustics/geometry'
 import { getLayout, type Layout } from './acoustics/layouts'
 import { computeGrid, createEvaluator, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
+import { ENABLED } from './acoustics/reflection'
 import { personName, suggestion } from './acoustics/seats'
 import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from './acoustics/walls'
 import { pxPerM, sourcesOf, systemHeading, tvLocal, visibleFrom, wallSegments, type Project } from './store'
@@ -35,7 +36,7 @@ export function seatResults(p: Project, layout: Layout, sources: Source[], segme
     const blocked = isBlocked(s.at, segments)
     return {
       ...s, blocked, q: evaluate(s.at.fwd, s.at.right),
-      hint: blocked ? null : suggestion({ layout, sources, calibrated: p.calibrated, tv, segments }, s.at.fwd, s.at.right),
+      hint: blocked ? null : suggestion({ layout, sources, calibrated: p.calibrated, tv, segments, ear: p.ear }, s.at.fwd, s.at.right),
     }
   }).sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.q.level - b.q.level)
 }
@@ -49,6 +50,12 @@ export type Warning =
   | { code: 'behind-wall'; speakers: string[] }
   | { code: 'near-wall'; speakers: string[] }
   | { code: 'listener-near-wall'; distance: number }
+  /** Atmos Enabled: sufit poza zakresem Dolby (2,3–3,66 m; działa do 4,3 m) */
+  | { code: 'enabled-ceiling'; ceiling: number }
+  /** Atmos Enabled bliżej miejsca niż 1,5 m (Dolby: co najmniej 0,9 m, najlepiej 1,5 m) */
+  | { code: 'enabled-near-seat'; speakers: string[]; distance: number }
+  /** Atmos Enabled wyżej niż połowa ściany */
+  | { code: 'enabled-too-high'; speakers: string[]; maxHeight: number }
 
 /** Odchyłka sufitowych od linii przednich L/R, od której pokazujemy uwagę [m] */
 export const TOP_ALIGN_TOLERANCE = 0.3
@@ -61,7 +68,9 @@ export function designWarnings(p: Project, sources: Source[], segments: Segment[
   const out: Warning[] = []
   const offTv = p.tv && p.listener ? headingError(systemHeading(p), Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : 0
   if (offTv > OFF_TV_DEG) out.push({ code: 'off-tv', deg: offTv })
-  if (p.ceiling < 2 * p.ear) out.push({ code: 'low-ceiling', minCeiling: 2 * p.ear })
+  // Zalecenie „2 × wyżej niż uszy” dotyczy głośników w suficie, nie modułów Atmos Enabled.
+  if (sources.some((s) => s.def.kind === 'top') && p.ceiling < 2 * p.ear) out.push({ code: 'low-ceiling', minCeiling: 2 * p.ear })
+  out.push(...enabledWarnings(p, sources, segments))
 
   const tops = readouts.filter((r) => r.def.kind === 'top')
   const frontLateral = (side: number) => {
@@ -85,6 +94,26 @@ export function designWarnings(p: Project, sources: Source[], segments: Segment[
   // Zalecenie dotyczy ścian bocznych i tylnej, więc pomijamy ścianę przed słuchaczem.
   const listener = wallDistances({ fwd: 0, right: 0 }, segments).filter((d) => d.foot.fwd <= Math.abs(d.foot.right))[0]
   if (listener && listener.distance < EBU_LISTENER_WALL) out.push({ code: 'listener-near-wall', distance: listener.distance })
+  return out
+}
+
+/** Odległość pozioma od modułów Atmos Enabled do miejsc, od której pokazujemy uwagę [m] */
+export const ENABLED_SEAT_NOTICE = ENABLED.listenerIdeal
+
+function enabledWarnings(p: Project, sources: Source[], segments: Segment[]): Warning[] {
+  const mods = sources.filter((s) => s.def.kind === 'reflected')
+  if (!mods.length) return []
+  const out: Warning[] = []
+  if (p.ceiling < ENABLED.ceilingMin || p.ceiling > ENABLED.ceilingIdeal) out.push({ code: 'enabled-ceiling', ceiling: p.ceiling })
+  const scale = pxPerM(p)
+  const seats = [{ fwd: 0, right: 0 }, ...(p.listener && scale ? p.people.map((o) => planToLocal(o.at, p.listener!, systemHeading(p), scale)) : [])]
+    .filter((at) => !isBlocked(at, segments))
+  const near = mods.map((s) => ({ s, d: Math.min(...seats.map((at) => Math.hypot(s.pos.fwd - at.fwd, s.pos.right - at.right))) }))
+    .filter((x) => x.d < ENABLED_SEAT_NOTICE)
+  if (near.length) out.push({ code: 'enabled-near-seat', speakers: near.map((x) => x.s.def.label), distance: Math.min(...near.map((x) => x.d)) })
+  const maxHeight = ENABLED.maxWallFraction * p.ceiling
+  const high = mods.filter((s) => s.pos.up + p.ear > maxHeight + 1e-6).map((s) => s.def.label)
+  if (high.length) out.push({ code: 'enabled-too-high', speakers: high, maxHeight })
   return out
 }
 

@@ -51,3 +51,4 @@ Agenci, którzy korzystają z API, opierają się na nazwach poleceń, argumenta
 ## Historia zmian kontraktu
 
 - **1.0.0** – pierwsza wersja: projekt i plan, pomieszczenie, skala, telewizor i słuchacz, ściany, układy i głośniki, opcje, osoby, miarki, ocena (`evaluate`, `probe`, `map`, `compare`, `preview`), kroki kreatora; konsola w Node.
+- **1.1.0** – układ `5.1.4-enabled` (głośniki Dolby Atmos Enabled, kind `reflected`, z polem `host` w `layouts()`); polecenie `speakers.height(metry, id?)`; w `speakers.list()` pole `reflection` (`height`, `ratioDb`, `ceilingPoint`, `host`); część oceny `reflection` z polem `speaker`; uwagi `enabled-ceiling`, `enabled-near-seat`, `enabled-too-high`; opcja `enabledIntegrated` (domyślnie `true`: przetworniki wbudowane w głośniki, nieprzesuwalne). Zmiany są tylko dodatkami. Jedyna zmiana zachowania to uwaga `low-ceiling`, która pojawia się wyłącznie w układach z głośnikami sufitowymi.

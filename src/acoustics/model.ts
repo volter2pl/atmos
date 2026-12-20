@@ -1,5 +1,6 @@
-import { toDeg, toRad, wrapDeg, type Local } from './geometry'
+import { placementToLocal, toDeg, toRad, wrapDeg, type Local, type Placements } from './geometry'
 import type { Layout, SpeakerDef } from './layouts'
+import { imageSource, reflectionAt, REFLECTION_DB } from './reflection'
 
 /**
  * Ocena odsłuchu w punkcie. Opis, źródła i ograniczenia: docs/akustyka.md.
@@ -18,7 +19,7 @@ export const BLUR_TOP_DEG = 20
 
 /** 4 = bardzo dobrze, 3 = dobrze, 2 = słabiej, 1 = dominuje bliski głośnik. */
 export type Level = 1 | 2 | 3 | 4
-export type PartId = 'dialog' | 'screen' | 'surround' | 'top'
+export type PartId = 'dialog' | 'screen' | 'surround' | 'top' | 'reflection'
 /**
  * Największa różnica poziomów między głośnikami grupy [dB] dla poziomów 4, 3 i 2.
  * Progi: CEDIA/CTA-RP22, parametry 4, 6 i 10 (Performance Level 3, 2 i 1). Przypisanie do naszych nazw to założenie.
@@ -35,6 +36,8 @@ export interface Part {
   value: number
   /** Najgłośniejszy głośnik grupy */
   loudest?: SpeakerDef
+  /** Głośnik, od którego zależy wartość (dla odbicia: ten z najmniejszą przewagą odbicia) */
+  speaker?: SpeakerDef
   /** Głośnik słychać z niewłaściwej strony albo z przodu; obniża ocenę o jeden poziom (założenie) */
   issue?: 'side' | 'front'
 }
@@ -50,8 +53,28 @@ export interface Quality {
 
 export interface Source {
   def: SpeakerDef
+  /** Fizyczne miejsce głośnika (dla Atmos Enabled: przetwornika) */
   pos: Local
+  /** Atmos Enabled: źródło pozorne – głośnik odbity w suficie; z tego kierunku przychodzi odbicie */
+  image?: Local
 }
+
+/** Źródła dźwięku dla ustawienia; h = wysokość sufitu nad uszami. */
+export function toSources(layout: Layout, placements: Placements, h: number): Source[] {
+  return layout.speakers
+    .filter((def) => placements[def.id])
+    .map((def) => {
+      const pos = placementToLocal(placements[def.id], h)
+      return def.kind === 'reflected' ? { def, pos, image: imageSource(pos, h) } : { def, pos }
+    })
+}
+
+/** Skąd słuchacz słyszy głośnik: dla Atmos Enabled ze źródła pozornego w suficie. */
+export const heardFrom = (s: Source) => s.image ?? s.pos
+
+/** Poziom głośnika w punkcie [dB]: 1/r, a dla Atmos Enabled także kierunkowość i strata na suficie. */
+export const levelAt = (s: Source, fwd = 0, right = 0) =>
+  s.image ? reflectionAt(s.pos, s.image, fwd, right).reflectedDb : -20 * Math.log10(Math.max(0.3, distance3(s.pos, fwd, right)))
 
 const excess = (v: number, min: number, max: number) => Math.max(0, min - v, v - max)
 
@@ -71,8 +94,11 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
   const screen = [...new Set(front.flat())]
   const ids = (test: (s: Source, i: number) => boolean) => active.flatMap((s, i) => (test(s, i) ? [i] : []))
   const surround = ids((s, i) => s.def.kind === 'bed' && !screen.includes(i))
-  const top = ids((s) => s.def.kind === 'top')
-  const ref = active.map((s) => Math.max(0.3, distance3(s.pos)))
+  const top = ids((s) => s.def.kind === 'top' || s.def.kind === 'reflected')
+  const reflected = ids((s) => s.image !== undefined)
+  const heard = active.map(heardFrom)
+  const ref = heard.map((p) => Math.max(0.3, distance3(p)))
+  const refLevel = active.map((s) => levelAt(s))
   const center = active[index.get('C')!].pos
 
   return (fwd: number, right: number): Quality => {
@@ -81,10 +107,11 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
     const level = new Array<number>(n)
     let mean = 0
     for (let i = 0; i < n; i++) {
-      const d = Math.max(0.3, distance3(active[i].pos, fwd, right))
+      // Dla Atmos Enabled droga przez sufit: odległość do źródła pozornego.
+      const d = Math.max(0.3, distance3(heard[i], fwd, right))
       // Kalibracja amplitunera wyrównuje czas i poziom, ale tylko w punkcie odsłuchu.
       time[i] = ((d - (calibrated ? ref[i] : 0)) / SPEED_OF_SOUND) * 1000
-      level[i] = -20 * Math.log10(calibrated ? d / ref[i] : d)
+      level[i] = levelAt(active[i], fwd, right) - (calibrated ? refLevel[i] : 0)
       mean += level[i] / n
     }
 
@@ -110,6 +137,7 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
         blurRatio = Math.max(blurRatio, excess(az, def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
         if (surround.includes(i) && Math.abs(az) < SURROUND_FRONT_DEG) surroundInFront = true
       } else if (def.kind === 'top') {
+        // Atmos Enabled nie ma kątów Dolby, więc nie wchodzi do tego warunku.
         blurRatio = Math.max(blurRatio, excess(toDeg(Math.atan2(pos.up, f)), def.elevation.min, def.elevation.max) / BLUR_TOP_DEG)
       }
     }
@@ -137,6 +165,16 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
     const parts: Quality['parts'] = { screen: part(screen, SPREAD_DB.screen, false) }
     if (surround.length) parts.surround = part(surround, SPREAD_DB.surround, true, surroundInFront)
     if (top.length) parts.top = part(top, SPREAD_DB.top)
+    if (reflected.length) {
+      // Najsłabszy moduł: najmniejsza przewaga odbicia nad dźwiękiem prosto z głośnika.
+      let worst = reflected[0]
+      let value = Infinity
+      for (const i of reflected) {
+        const v = reflectionAt(active[i].pos, active[i].image!, fwd, right).ratioDb
+        if (v < value) [worst, value] = [i, v]
+      }
+      parts.reflection = { level: spreadLevel(-value, [-REFLECTION_DB[0], -REFLECTION_DB[1], -REFLECTION_DB[2]]), value, speaker: active[worst].def }
+    }
     if (tv) {
       const value = Math.abs(wrapDeg(toDeg(axis - Math.atan2(tv.right - right, tv.fwd - fwd))))
       parts.dialog = { level: value <= DIALOG_DEG[0] ? 4 : value <= DIALOG_DEG[1] ? 3 : 2, value }
@@ -257,19 +295,36 @@ export interface SpeakerReadout {
   trimDb: number
   /** Kąt od pionu, pod jakim głośnik sufitowy „widzi” słuchacza */
   offAxisDeg: number | null
+  /** Atmos Enabled: odbicie w głównym miejscu */
+  reflection: {
+    /** Przewaga odbicia nad dźwiękiem prosto z głośnika [dB] */
+    ratioDb: number
+    /** Punkt odbicia na suficie (rzut na podłogę) – tu sufit musi odbijać dźwięk */
+    ceilingPoint: { fwd: number; right: number }
+    /** Wysokość przetwornika nad uszami [m] */
+    up: number
+  } | null
 }
 
+/**
+ * Odczyty dla amplitunera w głównym miejscu. Atmos Enabled: odległość to droga głośnik → sufit → uszy (tak każe
+ * ją wpisać Dolby), kąt to elewacja punktu odbicia w rzucie bocznym, a poziom uwzględnia kierunkowość.
+ */
 export function speakerReadouts(sources: Source[]): SpeakerReadout[] {
   const main = sources.filter((s) => s.def.kind !== 'sub')
-  const far = Math.max(...main.map((s) => distance3(s.pos)))
-  return sources.map(({ def, pos }) => {
-    const distance = distance3(pos)
+  const far = Math.max(...main.map((s) => distance3(heardFrom(s))))
+  const quietest = Math.min(...main.map((s) => levelAt(s)))
+  return sources.map((s) => {
+    const { def, pos } = s
+    const heard = heardFrom(s)
+    const distance = distance3(heard)
     const isSub = def.kind === 'sub'
+    const refl = s.image ? reflectionAt(pos, s.image) : null
     return {
       def,
       angle:
         def.kind === 'bed' ? Math.abs(toDeg(Math.atan2(pos.right, pos.fwd)))
-        : def.kind === 'top' ? toDeg(Math.atan2(pos.up, pos.fwd))
+        : def.kind === 'top' || def.kind === 'reflected' ? toDeg(Math.atan2(heard.up, heard.fwd))
         : null,
       range:
         def.kind === 'bed' ? [def.azimuth.min, def.azimuth.max]
@@ -277,8 +332,9 @@ export function speakerReadouts(sources: Source[]): SpeakerReadout[] {
         : null,
       distance,
       delayMs: isSub ? 0 : ((far - distance) / SPEED_OF_SOUND) * 1000,
-      trimDb: isSub ? 0 : 20 * Math.log10(distance / far),
+      trimDb: isSub ? 0 : quietest - levelAt(s),
       offAxisDeg: def.kind === 'top' ? toDeg(Math.atan2(Math.hypot(pos.fwd, pos.right), pos.up)) : null,
+      reflection: refl && { ratioDb: refl.ratioDb, ceilingPoint: refl.ceilingPoint, up: pos.up },
     }
   })
 }

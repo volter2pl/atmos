@@ -2,6 +2,7 @@ import { heightAboveEars, localToPlan, placementToLocal, planToLocal, toDeg, toR
 import { getLayout, LAYOUTS, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
+import { ENABLED } from '../acoustics/reflection'
 import { isBlocked, wallDistances, wallLength } from '../acoustics/walls'
 import { analyzeDesign, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
@@ -21,7 +22,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '1.0.0'
+export const API_VERSION = '1.1.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -107,6 +108,7 @@ const partOut = (id: PartId, part: Part) => ({
   value: r(part.value, 2),
   unit: id === 'dialog' ? 'deg' : 'dB',
   ...(part.loudest ? { loudest: part.loudest.id } : {}),
+  ...(part.speaker ? { speaker: part.speaker.id } : {}),
   ...(part.issue ? { issue: part.issue } : {}),
 })
 const qualityOut = (q: Quality) => ({
@@ -128,6 +130,14 @@ const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
   'behind-wall': (w: { speakers: string[] }) => `Za ścianą: ${w.speakers.join(', ')}. Popraw: atmos.speakers.fit() albo przesuń ręcznie.`,
   'near-wall': (w: { speakers: string[] }) => `Bliżej niż 1 m od ściany: ${w.speakers.join(', ')} (zalecenie EBU dla studiów; w salonie wskazówka).`,
   'listener-near-wall': (w: { distance: number }) => `Słuchacz ma ${r(w.distance, 2)} m do ściany bocznej lub tylnej (EBU zaleca 1,5 m).`,
+  'enabled-ceiling': (w: { ceiling: number }) =>
+    w.ceiling < ENABLED.ceilingMin ? `Sufit ${r(w.ceiling, 2)} m: Dolby projektuje głośniki Atmos Enabled dla sufitów od ${ENABLED.ceilingMin} m.`
+    : w.ceiling > ENABLED.ceilingMax ? `Sufit ${r(w.ceiling, 2)} m: powyżej ${ENABLED.ceilingMax} m Dolby nie zaleca głośników Atmos Enabled; rozważ głośniki w suficie.`
+    : `Sufit ${r(w.ceiling, 2)} m: powyżej ${ENABLED.ceilingIdeal} m dźwięk z głośników Atmos Enabled jest bardziej rozmyty (Dolby).`,
+  'enabled-near-seat': (w: { speakers: string[]; distance: number }) =>
+    `${w.speakers.join(', ')}: ${r(w.distance, 2)} m od miejsca; Dolby: co najmniej ${ENABLED.listenerMin} m, najlepiej ${ENABLED.listenerIdeal} m lub więcej.`,
+  'enabled-too-high': (w: { speakers: string[]; maxHeight: number }) =>
+    `${w.speakers.join(', ')}: przetwornik wyżej niż połowa ściany (${r(w.maxHeight, 2)} m); Dolby odradza. Popraw: atmos.speakers.height(...).`,
 }
 const warningOut = (w: Warning) => {
   const { code, ...rest } = w
@@ -152,6 +162,14 @@ function speakersOut() {
       delayMs: r(ro.delayMs, 2),
       trimDb: r(ro.trimDb, 2),
       offAxisDeg: ro.offAxisDeg === null ? null : r(ro.offAxisDeg, 1),
+      ...(ro.reflection ? {
+        reflection: {
+          height: r(ro.reflection.up + p.ear),
+          ratioDb: r(ro.reflection.ratioDb, 2),
+          ceilingPoint: out(localPx(ro.reflection.ceilingPoint)),
+          host: ro.def.kind === 'reflected' ? ro.def.host : null,
+        },
+      } : {}),
       behindWall: isBlocked(src.pos, d.segments),
       walls: wallDistances(src.pos, d.segments).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) })),
     }
@@ -277,7 +295,7 @@ function state() {
   }
 }
 
-const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople'] as const
+const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated'] as const
 type OptionKey = (typeof OPTION_KEYS)[number]
 const options = () => Object.fromEntries(OPTION_KEYS.map((k) => [k, S()[k]])) as Record<OptionKey, boolean>
 
@@ -304,7 +322,7 @@ function speakerTarget(def: SpeakerDef, v: unknown): { fwd: number; right: numbe
     return { fwd: dist * Math.cos(toRad(az)), right: dist * Math.sin(toRad(az)) }
   }
   if (isObj(v) && ('elevation' in v || 'lateral' in v)) {
-    if (def.kind !== 'top' || cur?.kind !== 'top') return fail(`${def.id}: {elevation, lateral} działa tylko dla głośników sufitowych. Ten głośnik: ${def.kind}.`)
+    if (def.kind !== 'top' || cur?.kind !== 'top') return fail(`${def.id}: {elevation, lateral} działa tylko dla głośników sufitowych. Ten głośnik: ${def.kind}.${def.kind === 'reflected' ? ' Podaj punkt (najwyżej 0,9 m od głośnika ' + def.host + ').' : ''}`)
     const el = 'elevation' in v ? range(v.elevation, 1, 179, 'elevation') : cur.elevation
     const lat = 'lateral' in v ? Math.abs(range(v.lateral, -50, 50, 'lateral')) * def.side : cur.lateral
     return { fwd: h / Math.tan(toRad(el)), right: lat }
@@ -350,7 +368,7 @@ function asciiMap(opts: unknown) {
   const marks: { fwd: number; right: number; ch: string; what: string }[] = [
     { fwd: 0, right: 0, ch: '@', what: 'główne miejsce' },
     ...people.map(({ x, at }, i) => ({ ...at, ch: String.fromCharCode(97 + i), what: `${personName(x)} (id ${x.id})` })),
-    ...sources.map((s, i) => ({ fwd: s.pos.fwd, right: s.pos.right, ch: String.fromCharCode(65 + i), what: `głośnik ${s.def.id}${s.def.kind === 'top' ? ' (sufit)' : ''}` })),
+    ...sources.map((s, i) => ({ fwd: s.pos.fwd, right: s.pos.right, ch: String.fromCharCode(65 + i), what: `głośnik ${s.def.id}${s.def.kind === 'top' ? ' (sufit)' : s.def.kind === 'reflected' ? ` (Atmos Enabled na ${s.def.host})` : ''}` })),
     ...(tv ? [{ ...tv, ch: '=', what: 'telewizor' }] : []),
   ]
   const fs = [...marks.map((m) => m.fwd), ...segments.flatMap((s) => [s.a.fwd, s.b.fwd])].map((v) => Math.max(-8, Math.min(8, v)))
@@ -517,7 +535,7 @@ export function createApi(env: Env) {
     id: l.id, name: l.name, description: l.description,
     speakers: l.speakers.map((s) => ({
       id: s.id, name: s.name, kind: s.kind, side: s.side,
-      ...(s.kind === 'bed' ? { azimuth: s.azimuth } : s.kind === 'top' ? { elevation: s.elevation } : {}),
+      ...(s.kind === 'bed' ? { azimuth: s.azimuth } : s.kind === 'top' ? { elevation: s.elevation } : s.kind === 'reflected' ? { host: s.host } : {}),
     })),
   })))
   def('compare', '(ids?)', 'Ocena zalecanego ustawienia każdego układu w tym pokoju, bez zmiany projektu.', (ids?: string[]) => {
@@ -550,9 +568,12 @@ export function createApi(env: Env) {
   }))
   def('layout.alignToTv', '()', 'Kieruje układ dokładnie na telewizor (zeruje obrót).', change(() => { S().alignToTv(); return state().heading }))
   def('speakers.list', '()', 'Głośniki: pozycja, kąt Dolby i zakres, odległość 3D od uszu, opóźnienie, poziom, odległości od ścian.', speakersOut,
-    'distance: od uszu słuchacza (3D). delayMs i trimDb: wartości startowe do amplitunera. angle: azymut (bed) albo elewacja (top) bez znaku strony. walls: do dwóch najbliższych ścian prostopadle.')
+    'distance: od uszu słuchacza (3D). delayMs i trimDb: wartości startowe do amplitunera. angle: azymut (bed) albo elewacja (top) bez znaku strony. walls: do dwóch najbliższych ścian prostopadle.\n' +
+    "Atmos Enabled (kind 'reflected'): at = przetwornik; distance = droga głośnik → sufit → uszy (tę wpisz w amplitunerze, tak zaleca Dolby); " +
+    'angle = elewacja punktu odbicia w rzucie bocznym; reflection.height = przetwornik nad podłogą [m], reflection.ratioDb = o ile odbicie ' +
+    'przewyższa w głównym miejscu dźwięk prosto z głośnika, reflection.ceilingPoint = punkt odbicia na suficie (tam sufit musi być twardy, bez paneli akustycznych).')
   def('speakers.move', '(id, cel)', 'Przesuwa głośnik; cel: punkt, {azimuth?, distance?} (bed) albo {elevation?, lateral?} (top).', change(moveSpeaker),
-    `Kąty są blokowane do zakresu Dolby jak przy przeciąganiu myszą: wynik mówi, czy cel został przycięty (clamped). Przy symetrii (domyślnie) para lustrzana i linia sufitowych przesuwają się razem – patrz alsoMoved. azimuth i lateral bez znaku: stronę wyznacza głośnik. ${POINT_HELP}`)
+    `Kąty są blokowane do zakresu Dolby jak przy przeciąganiu myszą: wynik mówi, czy cel został przycięty (clamped). Przy symetrii (domyślnie) para lustrzana i linia sufitowych przesuwają się razem – patrz alsoMoved. azimuth i lateral bez znaku: stronę wyznacza głośnik. Moduł Atmos Enabled przyjmuje tylko punkt i zostaje najwyżej ${ENABLED.hostMax} m od swojego głośnika (host); przy options enabledIntegrated (domyślnie) stoi na nim na stałe (clamped), a przesunięcie hosta przenosi moduł – też w alsoMoved. ${POINT_HELP}`)
   def('speakers.place', '({id: cel, ...})', 'Kilka ruchów naraz (po kolei, jeden krok historii).', change((targets: Record<string, unknown>) => {
     if (!isObj(targets)) fail('speakers.place: podaj obiekt {id: cel}.')
     return Object.entries(targets).map(([id, t]) => {
@@ -560,18 +581,31 @@ export function createApi(env: Env) {
       return { id, clamped: res.clamped, clampedBy: res.clampedBy, alsoMoved: res.alsoMoved }
     })
   }), 'Przy symetrii późniejszy ruch nadpisuje lustrzane odbicie wcześniejszego, więc podawaj jeden głośnik z pary albo wyłącz symetrię.')
+  def('speakers.height', '(metry, id?)', 'Wysokość przetwornika głośników Atmos Enabled nad podłogą; bez id – wszystkich.', change((height: number, id?: string) => {
+    const p = S()
+    const layout = needLayout(p)
+    if (!layout.speakers.some((s) => s.kind === 'reflected')) fail(`Układ ${layout.id} nie ma głośników Atmos Enabled. Takie ma: ${LAYOUTS.filter((l) => l.speakers.some((s) => s.kind === 'reflected')).map((l) => l.id).join(', ')}.`)
+    const h = range(height, 0.3, p.ceiling - 0.3, 'height')
+    if (id !== undefined && layout.speakers.find((s) => s.id === id)?.kind !== 'reflected')
+      fail(`"${id}" nie jest głośnikiem Atmos Enabled. Takie są: ${layout.speakers.filter((s) => s.kind === 'reflected').map((s) => s.id).join(', ')}.`)
+    S().setModuleHeight(h, id ?? null)
+    return speakersOut().filter((s) => s.kind === 'reflected')
+  }), `Dolby: przetwornik na wysokości uszu albo trochę wyżej, ale nie wyżej niż połowa ściany (uwaga enabled-too-high). Wyżej = mniej dźwięku prosto w uszy, więc mocniejsze wrażenie dźwięku z góry (część oceny reflection). Przy symetrii z id zmienia też parę. Moduł stoi na głośniku host albo najwyżej ${ENABLED.hostMax} m od niego; speakers.move przesuwa go w tym promieniu, a przesunięcie głośnika host przenosi moduł.`)
   def('speakers.reset', '()', 'Przywraca ustawienie zalecane.', change(() => { needLayout(S()); S().resetSpeakers(); return speakersOut() }))
   def('speakers.fit', '()', 'Dosuwa głośniki do ścian bez wychodzenia poza kąty Dolby.', change(() => { needLayout(S()); S().fitSpeakers(); return speakersOut() }))
   def('options.get', '()', 'Opcje projektu.', options)
-  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
+  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?, enabledIntegrated?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
     if (!isObj(o)) fail('options.set: podaj obiekt.')
     for (const [k, v] of Object.entries(o)) {
       if (!(OPTION_KEYS as readonly string[]).includes(k)) fail(`Nieznana opcja "${k}". Opcje: ${OPTION_KEYS.join(', ')}.`)
       if (typeof v !== 'boolean') fail(`Opcja ${k}: podaj true albo false.`)
     }
-    S().patch(o)
+    const { enabledIntegrated, ...rest } = o
+    S().patch(rest)
+    if (typeof enabledIntegrated === 'boolean') S().setEnabledIntegrated(enabledIntegrated)
     return options()
-  }), 'symmetric: ruchy lustrzane L–P; calibrated: amplituner wyrównał czas i poziom w głównym miejscu (wpływa na oceny); tvFollows: listener.move przesuwa też telewizor.')
+  }), 'symmetric: ruchy lustrzane L–P; calibrated: amplituner wyrównał czas i poziom w głównym miejscu (wpływa na oceny); tvFollows: listener.move przesuwa też telewizor; ' +
+    'enabledIntegrated (domyślnie true): przetworniki Atmos Enabled wbudowane w głośniki – stoją na nich i nie da się ich odsunąć; false = moduły nakładane, które speakers.move przesuwa do 0,9 m od głośnika.')
 
   // --- osoby ---
   section = 'osoby'

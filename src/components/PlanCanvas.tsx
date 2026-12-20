@@ -5,10 +5,11 @@ import type Konva from 'konva'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
 import {
-  constrain, heightAboveEars, localToPlan, placementToLocal, planToLocal, snapOrtho, toDeg, toRad, type Point,
+  heightAboveEars, localToPlan, placementToLocal, planToLocal, snapOrtho, toDeg, toRad, type Placements, type Point,
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
+import { ENABLED, reflectionAt } from '../acoustics/reflection'
 import { isBlocked, wallDistances } from '../acoustics/walls'
 import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
 import { LEVEL_COLOR, LEVEL_INK, paintGrid } from '../heatmap'
@@ -249,7 +250,21 @@ export function PlanCanvas() {
             )}
             {design && (
               <KGroup>
-                {activeDef && <Zone def={activeDef} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
+                {activeDef && <Zone def={activeDef} placements={p.placements} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
+                {sources.filter((s) => s.image).map((s) => {
+                  // Punkt odbicia od sufitu dla głównego miejsca: tu sufit musi odbijać dźwięk (Dolby).
+                  const a = localToPlan(s.pos, p.listener!, heading, scale)
+                  const c = localToPlan(reflectionAt(s.pos, s.image!).ceilingPoint, p.listener!, heading, scale)
+                  const on = active === s.def.id
+                  return (
+                    <KGroup key={`refl-${s.def.id}`} listening={false} opacity={on ? 1 : 0.55}>
+                      <Line points={[a.x, a.y, c.x, c.y]} stroke={ACCENT} strokeWidth={(on ? 1.6 : 1) * u} dash={[3 * u, 3 * u]} />
+                      <Line points={[c.x - 5 * u, c.y - 5 * u, c.x + 5 * u, c.y + 5 * u]} stroke={ACCENT} strokeWidth={1.8 * u} />
+                      <Line points={[c.x - 5 * u, c.y + 5 * u, c.x + 5 * u, c.y - 5 * u]} stroke={ACCENT} strokeWidth={1.8 * u} />
+                      {on && <KText text="odbicie od sufitu" x={c.x + 8 * u} y={c.y - 6 * u} fontSize={11 * u} fill={ACCENT} fontStyle="bold" />}
+                    </KGroup>
+                  )
+                })}
                 {sources.filter((s) => s.def.kind === 'bed').map((s) => {
                   const q = localToPlan(s.pos, p.listener!, heading, scale)
                   return <Line key={s.def.id} points={[p.listener!.x, p.listener!.y, q.x, q.y]} stroke={INK} opacity={0.45} strokeWidth={u} dash={[5 * u, 4 * u]} listening={false} />
@@ -268,19 +283,27 @@ export function PlanCanvas() {
                     />
                   )
                 })}
-                {sources.map((s) => {
+                {/* Moduły Atmos Enabled pod głośnikami: pierścień wokół głośnika chwyta moduł, środek – głośnik. */}
+                {[...sources].sort((a, b) => Number(b.def.kind === 'reflected') - Number(a.def.kind === 'reflected')).map((s) => {
                   const pos = localToPlan(s.pos, p.listener!, heading, scale)
+                  const def = s.def
+                  // Przetwornik wbudowany w głośnik jest tylko oznaczeniem: chwytamy wtedy sam głośnik.
+                  const fixed = def.kind === 'reflected' && p.enabledIntegrated
                   return (
                     <SpeakerMark
-                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring} blocked={isBlocked(s.pos, segments)}
+                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring} fixed={fixed} blocked={isBlocked(s.pos, segments)}
                       toCenter={Math.atan2(p.listener!.y - pos.y, p.listener!.x - pos.x)}
                       onHover={(on) => { if (!dragging) setActive(on ? s.def.id : null) }}
                       onDrag={(on) => { setDragging(on); setActive(on ? s.def.id : null) }}
                       onMove={(pt) => {
-                        const l = planToLocal(pt, p.listener!, heading, scale)
+                        // Nakładka blisko środka głośnika wskakuje na niego (jak miarka na środek głośnika).
+                        const host = def.kind === 'reflected' ? spk[def.host] : undefined
+                        const at = host && Math.hypot(pt.x - host.x, pt.y - host.y) < SNAP_PX * u ? host : pt
+                        const l = planToLocal(at, p.listener!, heading, scale)
                         p.moveSpeaker(s.def.id, l.fwd, l.right)
-                        // Zwracamy pozycję po ograniczeniu kątami – znacznik nie wyjdzie poza zakres.
-                        return localToPlan(placementToLocal(constrain(s.def, l.fwd, l.right, h), h), p.listener!, heading, scale)
+                        // Zwracamy pozycję po ograniczeniach – znacznik nie wyjdzie poza zakres.
+                        const next = useProject.getState().placements[s.def.id]
+                        return localToPlan(placementToLocal(next, h), p.listener!, heading, scale)
                       }}
                     />
                   )
@@ -367,8 +390,15 @@ function Tv({ at, heading, inches, pxPerM, u, draggable, onMove, onActive }: {
 }
 
 /** Dozwolony obszar wskazanego głośnika. */
-function Zone({ def, origin, heading, scale, h, u }: { def: SpeakerDef; origin: Point; heading: number; scale: number; h: number; u: number }) {
+function Zone({ def, placements, origin, heading, scale, h, u }: {
+  def: SpeakerDef; placements: Placements; origin: Point; heading: number; scale: number; h: number; u: number
+}) {
   const style = { fill: 'rgba(194,65,12,0.12)', stroke: TOOL, strokeWidth: 1.2 * u, dash: [6 * u, 4 * u], listening: false, closed: true }
+  if (def.kind === 'reflected') {
+    const host = placements[def.host]
+    if (!host) return null
+    return <Circle {...localToPlan(placementToLocal(host, h), origin, heading, scale)} radius={ENABLED.hostMax * scale} {...style} />
+  }
   const LEN = 6 // m, tylko do rysowania
   let pts: { fwd: number; right: number }[]
   if (def.kind === 'bed') {
@@ -427,21 +457,26 @@ function PersonMark({ person, level, u, locked, onMove, onActive }: {
   )
 }
 
-function SpeakerMark({ def, at, u, active, locked, blocked, toCenter, onHover, onDrag, onMove }: {
-  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; blocked: boolean; toCenter: number
+function SpeakerMark({ def, at, u, active, locked, fixed = false, blocked, toCenter, onHover, onDrag, onMove }: {
+  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; fixed?: boolean; blocked: boolean; toCenter: number
   onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
 }) {
   const size = 30 * u
   const stroke = blocked ? BLOCKED : active ? TOOL : INK
   return (
     <KGroup
-      name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked}
+      name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked && !fixed} listening={!fixed}
       onMouseEnter={(e) => { if (locked) return; setCursorStyle(e, 'move'); onHover(true) }}
       onMouseLeave={(e) => { setCursorStyle(e, ''); onHover(false) }}
       onDragStart={() => onDrag(true)} onDragEnd={() => onDrag(false)}
       onDragMove={(e) => { e.cancelBubble = true; e.target.position(onMove({ x: e.target.x(), y: e.target.y() })) }}
     >
-      {def.kind === 'top' ? (
+      {def.kind === 'reflected' ? (
+        <>
+          <Circle radius={27 * u} fill="transparent" stroke={stroke} strokeWidth={2 * u} dash={[3 * u, 2.5 * u]} hitStrokeWidth={12 * u} />
+          <Arrow points={[0, -24 * u, 0, -34 * u]} stroke={stroke} fill={stroke} strokeWidth={1.8 * u} pointerLength={4 * u} pointerWidth={5 * u} />
+        </>
+      ) : def.kind === 'top' ? (
         <>
           <Rect x={-size / 2} y={-size / 2} width={size} height={size} fill="#fff" stroke={stroke} strokeWidth={1.5 * u} dash={[4 * u, 3 * u]} cornerRadius={3 * u} />
           <Circle radius={12.5 * u} stroke={stroke} strokeWidth={1.5 * u} />
@@ -451,10 +486,14 @@ function SpeakerMark({ def, at, u, active, locked, blocked, toCenter, onHover, o
       ) : (
         <Circle radius={size / 2} fill="#fff" stroke={stroke} strokeWidth={3 * u} />
       )}
-      <KText
-        text={def.label} width={40 * u} height={size} x={-20 * u} y={-size / 2} align="center" verticalAlign="middle"
-        fontSize={(def.kind === 'top' ? 10 : 13) * u} fontStyle="bold" fill={def.kind === 'bed' ? '#fff' : INK}
-      />
+      {def.kind === 'reflected' ? (
+        <KText text={def.label} width={40 * u} x={-20 * u} y={29 * u} align="center" fontSize={10 * u} fontStyle="bold" fill={stroke} />
+      ) : (
+        <KText
+          text={def.label} width={40 * u} height={size} x={-20 * u} y={-size / 2} align="center" verticalAlign="middle"
+          fontSize={(def.kind === 'top' ? 10 : 13) * u} fontStyle="bold" fill={def.kind === 'bed' ? '#fff' : INK}
+        />
+      )}
     </KGroup>
   )
 }

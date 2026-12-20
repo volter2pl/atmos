@@ -1,4 +1,4 @@
-import { constrain, defaultPlacements, heightAboveEars, placementToLocal, type Placement, type Placements, type Point } from './acoustics/geometry'
+import { constrain, defaultPlacements, heightAboveEars, placementToLocal, snapModules, type Placement, type Placements, type Point } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { NAME_LENGTH, type Person } from './acoustics/seats'
 import type { Wall } from './acoustics/walls'
@@ -69,6 +69,7 @@ export function parseProject(text: string): Project {
     symmetric: bool(s.symmetric, initial.symmetric),
     tvFollows: bool(s.tvFollows, initial.tvFollows),
     calibrated: bool(s.calibrated, initial.calibrated),
+    enabledIntegrated: bool(s.enabledIntegrated, initial.enabledIntegrated),
     showMeasures: bool(s.showMeasures, true),
     showPeople: bool(s.showPeople, true),
     walls: list(s.walls).flatMap(wall),
@@ -86,9 +87,10 @@ export function parseProject(text: string): Project {
       const pl = placement(saved[def.id], def.kind) ?? fallback[def.id]
       const l = placementToLocal(pl, h)
       // Także plik z zewnątrz nie może wyprowadzić głośnika poza kąty Dolby.
-      placements[def.id] = constrain(def, l.fwd, l.right, h)
+      placements[def.id] = constrain(def, l.fwd, l.right, h, { ...placements, [def.id]: pl })
     }
-    p.placements = placements
+    // Także plik z zewnątrz nie odsunie przetwornika wbudowanego od jego głośnika.
+    p.placements = p.enabledIntegrated ? snapModules(layout, placements, h) : placements
   }
   // Nie wpuszczamy do kroku, dla którego brakuje danych.
   const step = STEPS.find((x) => x === s.step)
@@ -149,6 +151,10 @@ function placement(v: unknown, kind: Placement['kind']): Placement | null {
     return elevation !== null && lateral !== null ? { kind, elevation, lateral } : null
   }
   const [fwd, right] = [n('fwd'), n('right')]
+  if (kind === 'reflected') {
+    const up = num(o.up, -3, 5)
+    return fwd !== null && right !== null && up !== null ? { kind, fwd, right, up } : null
+  }
   return fwd !== null && right !== null ? { kind, fwd, right } : null
 }
 

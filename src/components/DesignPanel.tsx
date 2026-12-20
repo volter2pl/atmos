@@ -1,7 +1,8 @@
-import { ActionIcon, Alert, Button, Collapse, Group, Select, Stack, Switch, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, Button, Collapse, Group, NumberInput, Select, Stack, Switch, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { IconAlertTriangle, IconChevronDown, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
-import { getLayout, LAYOUTS } from '../acoustics/layouts'
+import { getLayout, hasKind, LAYOUTS } from '../acoustics/layouts'
+import { ENABLED } from '../acoustics/reflection'
 import { computeGrid, speakerReadouts, type Source } from '../acoustics/model'
 import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { designWarnings, type Warning } from '../analysis'
@@ -53,6 +54,8 @@ export function DesignPanel() {
             />
           </Stack>
 
+          {hasKind(layout, 'reflected') && <EnabledHeight />}
+
           <Seats layout={layout} sources={sources} segments={segments} />
 
           <div>
@@ -88,8 +91,11 @@ export function DesignPanel() {
                 {result.readouts.map((r) => (
                   <Table.Tr key={r.def.id}>
                     <Table.Td fw={700} title={r.def.name}>{r.def.label}</Table.Td>
-                    <Table.Td className="num">{r.angle === null || !r.range ? 'dowolny' : `${num(r.angle, 0)}° ${r.range[0] === r.range[1] ? '' : `(${r.range[0]}–${r.range[1]}°)`}`}</Table.Td>
-                    <Table.Td className="num">{num(r.distance)} m</Table.Td>
+                    <Table.Td className="num" title={r.reflection ? 'Elewacja punktu odbicia od sufitu' : undefined}>
+                      {r.reflection && r.angle !== null ? `${num(r.angle, 0)}° (odbicie)`
+                        : r.angle === null || !r.range ? 'dowolny' : `${num(r.angle, 0)}° ${r.range[0] === r.range[1] ? '' : `(${r.range[0]}–${r.range[1]}°)`}`}
+                    </Table.Td>
+                    <Table.Td className="num" title={r.reflection ? 'Droga głośnik → sufit → uszy' : undefined}>{num(r.distance)} m{r.reflection ? '*' : ''}</Table.Td>
                     {segments.length > 0 && <Table.Td className="num">{wallCell(sources.find((s) => s.def.id === r.def.id)!, segments)}</Table.Td>}
                     <Table.Td className="num">{r.def.kind === 'sub' ? '–' : `${num(r.delayMs, 1)} ms`}</Table.Td>
                     <Table.Td className="num">{r.def.kind === 'sub' ? '–' : `${num(r.trimDb, 1)} dB`}</Table.Td>
@@ -98,7 +104,7 @@ export function DesignPanel() {
               </Table.Tbody>
             </Table>
             <Text size="xs" c="dimmed" mt={4}>
-              Odległość liczona od uszu.{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
+              Odległość liczona od uszu.{hasKind(layout, 'reflected') && ' * Atmos Enabled: droga przez sufit, taką wpisz w amplitunerze (Dolby). Kąt to elewacja punktu odbicia.'}{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
             </Text>
             </Collapse>
           </div>
@@ -113,6 +119,34 @@ const wallCell = (s: Source, segments: Segment[]) => {
   if (isBlocked(s.pos, segments)) return 'za ścianą'
   const d = wallDistances(s.pos, segments)[0]
   return d ? `${num(d.distance)} m` : '–'
+}
+
+/** Wysokość przetworników Atmos Enabled; Dolby: na wysokości uszu albo trochę wyżej, nie wyżej niż połowa ściany. */
+function EnabledHeight() {
+  const p = useProject()
+  const mods = Object.values(p.placements).flatMap((x) => (x.kind === 'reflected' ? [x.up + p.ear] : []))
+  if (!mods.length) return null
+  const same = mods.every((m) => Math.abs(m - mods[0]) < 0.005)
+  return (
+    <Stack gap={4}>
+    <Switch
+      label="Atmos Enabled wbudowane w głośniki" checked={p.enabledIntegrated} onChange={(e) => p.setEnabledIntegrated(e.currentTarget.checked)}
+      description={p.enabledIntegrated
+        ? 'Przetwornik w górnej ściance głośnika. Wyłącz, jeśli masz osobne moduły nakładane.'
+        : `Moduły nakładane: postaw na głośniku albo obok, najdalej ${num(ENABLED.hostMax, 1)} m od niego.`}
+    />
+    <NumberInput
+      label="Wysokość głośników Atmos Enabled" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={0.3} max={p.ceiling - 0.3}
+      description={`Przetwornik nad podłogą. Dolby: na wysokości uszu (${num(p.ear)} m) albo trochę wyżej, najwyżej ${num(ENABLED.maxWallFraction * p.ceiling)} m (połowa ściany).${same ? '' : ' Głośniki stoją teraz na różnych wysokościach.'}`}
+      value={Math.round(mods[0] * 100) / 100}
+      onChange={(v) => typeof v === 'number' && v >= 0.3 && v <= p.ceiling - 0.3 && p.setModuleHeight(v)}
+    />
+    <Text size="xs" c="dimmed">
+      Krzyżyk na planie to punkt odbicia od sufitu dla głównego miejsca. Sufit musi tam być płaski i twardy, bez paneli akustycznych.
+      {!p.enabledIntegrated && ' Moduł przeciągasz za pierścień; blisko środka głośnika sam na niego wskakuje.'}
+    </Text>
+    </Stack>
+  )
 }
 
 function WallNotes({ warnings }: { warnings: Warning[] }) {
@@ -182,8 +216,33 @@ function Notes({ warnings }: { warnings: Warning[] }) {
   const offTv = find(warnings, 'off-tv')
   const low = find(warnings, 'low-ceiling')
   const wide = find(warnings, 'tops-off-axis')
+  const ceiling = find(warnings, 'enabled-ceiling')
+  const nearSeat = find(warnings, 'enabled-near-seat')
+  const high = find(warnings, 'enabled-too-high')
   return (
     <Stack gap="xs">
+      {ceiling && (
+        <Alert color={ceiling.ceiling < ENABLED.ceilingMin || ceiling.ceiling > ENABLED.ceilingMax ? 'orange' : 'blue'} icon={<IconInfoCircle />} p="xs">
+          <Text size="sm">
+            {ceiling.ceiling < ENABLED.ceilingMin ? `Dolby projektuje głośniki Atmos Enabled dla sufitów od ${num(ENABLED.ceilingMin, 1)} m.`
+              : ceiling.ceiling > ENABLED.ceilingMax ? `Powyżej ${num(ENABLED.ceilingMax, 1)} m Dolby nie zaleca głośników Atmos Enabled. Rozważ głośniki w suficie.`
+              : `Powyżej ${num(ENABLED.ceilingIdeal)} m dźwięk z głośników Atmos Enabled jest bardziej rozmyty (Dolby).`}
+          </Text>
+        </Alert>
+      )}
+      {nearSeat && (
+        <Alert color={nearSeat.distance < ENABLED.listenerMin ? 'orange' : 'blue'} icon={<IconInfoCircle />} p="xs">
+          <Text size="sm">
+            {nearSeat.speakers.join(', ')}: {num(nearSeat.distance)} m od miejsca. Dolby zaleca co najmniej {num(ENABLED.listenerMin, 1)} m,
+            a najlepiej {num(ENABLED.listenerIdeal, 1)} m, bo z bliska dźwięk prosto z głośnika zagłusza odbicie od sufitu.
+          </Text>
+        </Alert>
+      )}
+      {high && (
+        <Alert color="orange" icon={<IconAlertTriangle />} p="xs">
+          <Text size="sm">{high.speakers.join(', ')}: przetwornik wyżej niż połowa ściany ({num(high.maxHeight)} m). Dolby odradza takie ustawienie.</Text>
+        </Alert>
+      )}
       {offTv && (
         <Alert color="orange" icon={<IconAlertTriangle />} p="xs">
           <Text size="sm">Układ jest odwrócony od telewizora o {num(offTv.deg, 0)}°.</Text>

@@ -18,7 +18,7 @@ const COMMANDS = [
   'room.set', 'scale.set', 'tv.set', 'tv.size', 'listener.move',
   'walls.list', 'walls.add', 'walls.remove', 'walls.clear', 'walls.distances',
   'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv',
-  'speakers.list', 'speakers.move', 'speakers.place', 'speakers.reset', 'speakers.fit',
+  'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit',
   'options.get', 'options.set',
   'people.list', 'people.add', 'people.move', 'people.rename', 'people.remove',
   'measures.list', 'measures.add', 'measures.remove',
@@ -113,7 +113,7 @@ describe('kontrakt API agentów', () => {
     const mean = atmos.preview((a: typeof atmos) => { a.speakers.move('Ls', { distance: 1 }); a.layout.select('5.1.4'); return a.evaluate().summary.mean })
     expect(typeof mean).toBe('number')
     const cmp = atmos.compare()
-    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4'])
+    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled'])
     expect(JSON.stringify(atmos.state())).toBe(before)
     expect(atmos.status().canUndo).toBe(undoable)
     atmos.undo()
@@ -135,14 +135,59 @@ describe('kontrakt API agentów', () => {
     expect(atmos.state().walls).toEqual([])
   })
 
-  it('zapisuje projekt, który da się z powrotem otworzyć', async () => {
-    atmos.layout.select('5.1.4')
+  it('obsługuje układ z głośnikami Atmos Enabled', () => {
+    const list = atmos.layout.select('5.1.4-enabled')
+    expect(list.map((s: { id: string }) => s.id)).toEqual(['C', 'L', 'R', 'Ls', 'Rs', 'SW', 'FDL', 'FDR', 'SDL', 'SDR'])
+    const fdl = list.find((s: { id: string }) => s.id === 'FDL')
+    expect(fdl).toMatchObject({ kind: 'reflected', reflection: { height: 1.2, host: 'L', ratioDb: expect.any(Number), ceilingPoint: { fwd: expect.any(Number) } } })
+    // Odległość dla amplitunera: głośnik → sufit → uszy (sufit 2,6 m, uszy 1,2 m).
+    expect(fdl.distance).toBeCloseTo(Math.hypot(3, 2.8), 2)
+    expect(atmos.layouts().find((l: { id: string }) => l.id === '5.1.4-enabled').speakers.find((s: { id: string }) => s.id === 'SDR')).toMatchObject({ host: 'Rs' })
+
+    const e = atmos.evaluate()
+    expect(e.seats[0]).toMatchObject({ level: 3, weakest: 'reflection', parts: { reflection: { unit: 'dB', speaker: expect.any(String) } } })
+    expect(e.summary.warnings).not.toContain('low-ceiling')
+
+    const moved = atmos.speakers.move('L', { distance: 2.5 })
+    expect(moved.alsoMoved).toEqual(expect.arrayContaining(['R', 'FDL', 'FDR']))
+    // Domyślnie przetworniki są wbudowane w głośniki: modułu nie da się odsunąć.
+    expect(atmos.options.get().enabledIntegrated).toBe(true)
+    const pinned = atmos.speakers.move('FDL', { fwd: 0, right: -5 })
+    expect(pinned).toMatchObject({ clamped: true, alsoMoved: [] })
+    const at = (id: string) => atmos.speakers.list().find((s: { id: string }) => s.id === id).at
+    expect(at('FDL')).toMatchObject({ fwd: at('L').fwd, right: at('L').right })
+    // Moduły nakładane: do 0,9 m od głośnika; po powrocie do wbudowanych wracają na głośnik.
+    atmos.options.set({ enabledIntegrated: false })
+    expect(atmos.speakers.move('FDL', { fwd: 0, right: -5 }).clamped).toBe(true)
+    expect(Math.hypot(at('FDL').x - at('L').x, at('FDL').y - at('L').y)).toBeCloseTo(0.9, 3)
+    atmos.options.set({ enabledIntegrated: true })
+    expect(at('FDL')).toMatchObject({ x: at('L').x, y: at('L').y })
+
+    atmos.speakers.height(1.5)
+    expect(atmos.evaluate().summary.warnings).toContain('enabled-too-high')
+    expect(() => atmos.speakers.height(1.4, 'L')).toThrow(/Atmos Enabled/)
+    atmos.room.set({ ceiling: 4 })
+    expect(atmos.evaluate().warnings.find((w: { code: string }) => w.code === 'enabled-ceiling')).toMatchObject({ ceiling: 4 })
+    atmos.people.add({ fwd: 2.2, right: -1.4 })
+    expect(atmos.evaluate().summary.warnings).toContain('enabled-near-seat')
+    atmos.layout.select('5.1.2')
+    expect(() => atmos.speakers.height(1.3)).toThrow(/nie ma głośników Atmos Enabled/)
+  })
+
+  it.each(['5.1.4', '5.1.4-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
+    atmos.layout.select(id)
     atmos.speakers.move('Ls', { distance: 2.2 })
+    if (id === '5.1.4-enabled') {
+      atmos.options.set({ enabledIntegrated: false })
+      atmos.speakers.move('SDL', { fwd: -1, right: -1.6 })
+      atmos.speakers.height(1.25, 'FDR')
+    }
     await atmos.project.save()
     const before = atmos.speakers.list()
     useProject.getState().restart()
     expect(atmos.status().plan).toBe(false)
     await atmos.project.open(saved.at(-1)!)
     expect(atmos.speakers.list()).toEqual(before)
+    expect(atmos.options.get().enabledIntegrated).toBe(id !== '5.1.4-enabled')
   })
 })

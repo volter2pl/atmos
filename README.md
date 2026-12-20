@@ -22,7 +22,7 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 - **Zapisuje projekt do pliku.** Wyeksportujesz plan razem z układem i otworzysz go na innym komputerze albo wyślesz komuś do sprawdzenia.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
-Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja jest po polsku i najwygodniej działa na komputerze.
+Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu. Dla nich program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Aplikacja jest po polsku i najwygodniej działa na komputerze.
 
 ## Jak zacząć
 
@@ -37,7 +37,7 @@ Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja
 
 Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i kierunek dźwięku z każdego głośnika, a progi różnic głośności pochodzą ze standardu CEDIA/CTA-RP22. Zamiast procentów pokazujemy opisowe poziomy, bo badania nie pozwalają uczciwie policzyć „procentu zanurzenia”. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md). Przegląd badań, na których opierają się oceny miejsc, jest w [docs/badanie-miejsca-odsluchu.md](docs/badanie-miejsca-odsluchu.md).
 
-Model nie uwzględnia odbić, mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
+Model nie uwzględnia odbić (poza odbiciem od sufitu dla głośników Atmos Enabled), mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 
 ## Dla agentów AI
 
@@ -65,6 +65,7 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/acoustics/layouts.ts` – definicje układów; nowy układ to nowy wpis w tym pliku
 - `src/acoustics/geometry.ts` – pozycje, blokada kątów i symetria
 - `src/acoustics/model.ts` – ocena jakości odsłuchu
+- `src/acoustics/reflection.ts` – odbicie od sufitu dla głośników Dolby Atmos Enabled
 - `src/acoustics/seats.ts` – miejsca osób: opis oceny i podpowiedzi
 - `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs

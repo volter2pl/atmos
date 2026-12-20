@@ -32,6 +32,25 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
         <Text size="sm" mt={4}>Poza nim nadal słychać dźwięk przestrzenny, tylko mniej precyzyjnie.</Text>
       </div>
       <div>
+        <Title order={5}>Głośniki Dolby Atmos Enabled</Title>
+        <Text size="sm">
+          Grają w górę, a dźwięk dociera do Ciebie po odbiciu od sufitu. Liczymy to jak odbicie w lustrze: dźwięk przychodzi
+          od punktu odbicia (krzyżyk na planie), a droga głośnik → sufit → uszy wyznacza opóźnienie i poziom. Część dźwięku
+          trafia też prosto z głośnika. W pionie o kierunku decyduje to, co głośniejsze, więc oceniamy, o ile odbicie przewyższa
+          ten dźwięk:
+        </Text>
+        <List size="sm">
+          <List.Item><b>co najmniej 6 dB:</b> dźwięk słychać z sufitu (badania Lee, Uniwersytet w Huddersfield),</List.Item>
+          <List.Item><b>3–6 dB:</b> dobrze, ale dźwięk z góry jest trochę ściągnięty w dół,</List.Item>
+          <List.Item><b>poniżej 0 dB:</b> efekt sufitu słychać z wysokości głośnika.</List.Item>
+        </List>
+        <Text size="sm" mt={4}>
+          Przyjmujemy najsłabszy głośnik, jaki dopuszcza Dolby: przetwornik pochylony 20° od pionu, w stronę słuchacza o 10 dB
+          ciszej. Lepszy model da lepszy wynik. Dlatego zwykle wychodzi „Dobrze”, a nie „Bardzo dobrze”. Pomaga postawienie
+          przetwornika trochę wyżej (najwyżej w połowie ściany), co najmniej 1,5 m od miejsc i sufit niższy niż 3,66 m.
+        </Text>
+      </div>
+      <div>
         <Title order={5}>Czego model nie obejmuje</Title>
         <Text size="sm">
           Odbić od ścian i mebli, pogłosu, rezonansów basu ani charakterystyki konkretnych głośników. Zaznaczone ściany
@@ -48,6 +67,10 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           <List.Item><Src href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6538976/">Stenzel i in.: zgodność głosu z obrazem</Src></List.Item>
           <List.Item><Src href="https://tech.ebu.ch/docs/tech/tech3276.pdf">EBU Tech 3276: warunki odsłuchu</Src></List.Item>
           <List.Item><Src href="https://arxiv.org/pdf/1907.11425">IEEE/ACM TASLP 2020: lokalizacja a różnice czasu i poziomu</Src></List.Item>
+          <List.Item><Src href="https://professional.dolby.com/siteassets/tv/home/dolby-atmos/dolby-atmos-enabled-speaker-technology.pdf">Dolby: Dolby Atmos Enabled Speaker Technology</Src></List.Item>
+          <List.Item><Src href="https://www.dolby.com/siteassets/technologies/dolby-atmos/atmos-installation-guidelines-121318_r3.1.pdf">Dolby Atmos Home Theater Installation Guidelines (2018)</Src></List.Item>
+          <List.Item><Src href="https://patents.google.com/patent/US10728692B2/en">Patent Dolby US 10 728 692: kąt i kierunkowość głośników odbijających</Src></List.Item>
+          <List.Item><Src href="https://www.researchgate.net/publication/309470501_Vertical_Stereophonic_Localization_in_the_Presence_of_Interchannel_Crosstalk_the_Analysis_of_Frequency-Dependent_Localization_Thresholds">Wallis i Lee, JAES 2016: lokalizacja w pionie</Src></List.Item>
         </List>
       </div>
     </Stack>
