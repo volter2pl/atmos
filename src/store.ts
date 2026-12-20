@@ -118,9 +118,14 @@ const tvDistance = (p: Project) => {
   const scale = pxPerM(p)
   return p.tv && p.listener && scale ? Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale : 3
 }
-const withDefaults = (p: Project): Partial<Project> => {
+/** Ustawienie zalecane dla wybranego układu, dosunięte do ścian; null bez układu. */
+export const recommendedPlacements = (p: Project): Placements | null => {
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
-  return layout ? { placements: fitted({ ...p, placements: defaultPlacements(layout, tvDistance(p)) }) } : {}
+  return layout ? fitted({ ...p, placements: defaultPlacements(layout, tvDistance(p)) }) : null
+}
+const withDefaults = (p: Project): Partial<Project> => {
+  const placements = recommendedPlacements(p)
+  return placements ? { placements } : {}
 }
 /** Ściany w układzie słuchacza [m]. */
 export function wallSegments(p: Project): Segment[] {

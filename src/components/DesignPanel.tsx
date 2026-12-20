@@ -2,11 +2,12 @@ import { ActionIcon, Alert, Button, Collapse, Group, Select, Stack, Switch, Tabl
 import { IconAlertTriangle, IconChevronDown, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { getLayout, LAYOUTS } from '../acoustics/layouts'
-import { computeGrid, headingError, speakerReadouts, type Source, type SpeakerReadout } from '../acoustics/model'
-import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from '../acoustics/walls'
+import { computeGrid, speakerReadouts, type Source } from '../acoustics/model'
+import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
+import { designWarnings, type Warning } from '../analysis'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
 import { Seats } from './Seats'
-import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments } from '../store'
+import { pxPerM, sourcesOf, speakerPoints, useProject, visibleFrom, wallSegments } from '../store'
 
 const num = (v: number, d = 2) =>
   (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -19,11 +20,13 @@ export function DesignPanel() {
   const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const result = useMemo(() => {
     if (!layout || !sources.length) return null
+    const readouts = speakerReadouts(sources)
     return {
       grid: computeGrid(layout, sources, p.calibrated, visibleFrom(segments)),
-      readouts: speakerReadouts(sources),
+      readouts,
+      warnings: designWarnings(p, sources, segments, readouts),
     }
-  }, [layout, sources, p.calibrated, segments])
+  }, [layout, sources, p.calibrated, segments, p.tv, p.listener, p.heading, p.rotation, p.ceiling, p.ear, p.placements])
 
   return (
     <Stack>
@@ -64,8 +67,8 @@ export function DesignPanel() {
             )}
           </div>
 
-          <Notes readouts={result.readouts} />
-          <WallNotes sources={sources} segments={segments} />
+          <Notes warnings={result.warnings} />
+          <WallNotes warnings={result.warnings} />
 
           <Measures />
 
@@ -112,28 +115,24 @@ const wallCell = (s: Source, segments: Segment[]) => {
   return d ? `${num(d.distance)} m` : '–'
 }
 
-function WallNotes({ sources, segments }: { sources: Source[]; segments: Segment[] }) {
+function WallNotes({ warnings }: { warnings: Warning[] }) {
   const p = useProject()
-  const behind = sources.filter((s) => isBlocked(s.pos, segments)).map((s) => s.def.label)
-  const close = sources
-    .filter((s) => s.def.kind === 'bed' && !behind.includes(s.def.label) && (wallDistances(s.pos, segments)[0]?.distance ?? Infinity) < EBU_SPEAKER_WALL)
-    .map((s) => s.def.label)
-  // Zalecenie dotyczy ścian bocznych i tylnej, więc pomijamy ścianę przed słuchaczem.
-  const listener = wallDistances({ fwd: 0, right: 0 }, segments).filter((d) => d.foot.fwd <= Math.abs(d.foot.right))[0]
-  const listenerClose = listener && listener.distance < EBU_LISTENER_WALL
+  const behind = find(warnings, 'behind-wall')
+  const near = find(warnings, 'near-wall')
+  const listener = find(warnings, 'listener-near-wall')
   return (
     <Stack gap="xs">
-      {behind.length > 0 && (
+      {behind && (
         <Alert color="red" icon={<IconAlertTriangle />} p="xs">
-          <Text size="sm">Za ścianą: {behind.join(', ')}.</Text>
+          <Text size="sm">Za ścianą: {behind.speakers.join(', ')}.</Text>
           <Button size="compact-sm" variant="light" color="red" mt={6} onClick={p.fitSpeakers}>Dosuń do ścian</Button>
         </Alert>
       )}
-      {(close.length > 0 || listenerClose) && (
+      {(near || listener) && (
         <Alert color="blue" icon={<IconInfoCircle />} p="xs">
           <Text size="sm">
-            {close.length > 0 && `Bliżej niż 1 m od ściany: ${close.join(', ')}. `}
-            {listenerClose && `Słuchacz ma do ściany ${num(listener.distance)} m. `}
+            {near && `Bliżej niż 1 m od ściany: ${near.speakers.join(', ')}. `}
+            {listener && `Słuchacz ma do ściany ${num(listener.distance)} m. `}
             W studiach EBU zaleca co najmniej 1 m dla głośników i 1,5 m dla słuchacza. W salonie to wskazówka, nie wymóg.
           </Text>
         </Alert>
@@ -178,46 +177,36 @@ function Measures() {
   )
 }
 
-function Notes({ readouts }: { readouts: SpeakerReadout[] }) {
+function Notes({ warnings }: { warnings: Warning[] }) {
   const p = useProject()
-  const offTv = p.tv && p.listener
-    ? headingError(systemHeading(p), Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : 0
-  const tops = readouts.filter((r) => r.def.kind === 'top')
-  const left = p.placements.L
-  const right = p.placements.R
-  const frontLateral = (side: number) => {
-    const f = side < 0 ? left : right
-    return f?.kind === 'bed' ? f.distance * Math.sin((f.azimuth * Math.PI) / 180) : 0
-  }
-  const misaligned = tops.some((t) => {
-    const pl = p.placements[t.def.id]
-    return pl?.kind === 'top' && Math.abs(pl.lateral - frontLateral(t.def.side)) > 0.3
-  })
-  const wide = tops.filter((t) => (t.offAxisDeg ?? 0) > 45).map((t) => t.def.label)
-
+  const offTv = find(warnings, 'off-tv')
+  const low = find(warnings, 'low-ceiling')
+  const wide = find(warnings, 'tops-off-axis')
   return (
     <Stack gap="xs">
-      {offTv > 5 && (
+      {offTv && (
         <Alert color="orange" icon={<IconAlertTriangle />} p="xs">
-          <Text size="sm">Układ jest odwrócony od telewizora o {num(offTv, 0)}°.</Text>
+          <Text size="sm">Układ jest odwrócony od telewizora o {num(offTv.deg, 0)}°.</Text>
           <Button size="compact-sm" variant="light" color="orange" mt={6} onClick={p.alignToTv}>Skieruj na telewizor</Button>
         </Alert>
       )}
-      {p.ceiling < 2 * p.ear && (
+      {low && (
         <Alert color="orange" icon={<IconAlertTriangle />} p="xs">
-          <Text size="sm">Sufit jest nisko. Dolby zaleca głośniki sufitowe co najmniej {num(2 * p.ear, 1)} m nad podłogą, czyli dwa razy wyżej niż uszy.</Text>
+          <Text size="sm">Sufit jest nisko. Dolby zaleca głośniki sufitowe co najmniej {num(low.minCeiling, 1)} m nad podłogą, czyli dwa razy wyżej niż uszy.</Text>
         </Alert>
       )}
-      {misaligned && (
+      {find(warnings, 'tops-misaligned') && (
         <Alert color="blue" icon={<IconInfoCircle />} p="xs">
           <Text size="sm">Na kartach Dolby głośniki sufitowe stoją w jednej linii z przednimi L i R. Tu odbiegają o ponad 30 cm.</Text>
         </Alert>
       )}
-      {wide.length > 0 && (
+      {wide && (
         <Alert color="blue" icon={<IconInfoCircle />} p="xs">
-          <Text size="sm">{wide.join(', ')}: słuchacz jest ponad 45° od osi głośnika skierowanego w dół. Wybierz modele z regulowanym przetwornikiem i skieruj je na kanapę.</Text>
+          <Text size="sm">{wide.speakers.join(', ')}: słuchacz jest ponad 45° od osi głośnika skierowanego w dół. Wybierz modele z regulowanym przetwornikiem i skieruj je na kanapę.</Text>
         </Alert>
       )}
     </Stack>
   )
 }
+
+const find = <C extends Warning['code']>(ws: Warning[], code: C) => ws.find((w): w is Extract<Warning, { code: C }> => w.code === code)

@@ -1,13 +1,13 @@
 import { ActionIcon, Badge, Button, Collapse, Group, Stack, Switch, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
 import { IconChevronDown, IconTrash, IconUserPlus } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
-import { planToLocal } from '../acoustics/geometry'
 import type { Layout } from '../acoustics/layouts'
-import { createEvaluator, SHIFT_NOTICE_MS, type Level, type Part, type PartId, type Quality, type Source } from '../acoustics/model'
-import { LEVEL_NAME, NAME_LENGTH, PART_NAME, PARTS, personName, reason, suggestion } from '../acoustics/seats'
-import { isBlocked, type Segment } from '../acoustics/walls'
+import { SHIFT_NOTICE_MS, type Level, type Part, type PartId, type Quality, type Source } from '../acoustics/model'
+import { LEVEL_NAME, NAME_LENGTH, PART_NAME, PARTS, reason } from '../acoustics/seats'
+import type { Segment } from '../acoustics/walls'
+import { seatResults } from '../analysis'
 import { LEVEL_COLOR, LEVEL_INK } from '../heatmap'
-import { MAX_PEOPLE, pxPerM, systemHeading, tvLocal, useProject } from '../store'
+import { MAX_PEOPLE, useProject } from '../store'
 
 export const LevelBadge = ({ level }: { level: Level }) => (
   <Badge variant="filled" tt="none" style={{ background: LEVEL_COLOR[level], color: LEVEL_INK[level], flex: 'none' }}>{LEVEL_NAME[level]}</Badge>
@@ -34,24 +34,10 @@ export const PartRows = ({ q }: { q: Quality }) => (
 export function Seats({ layout, sources, segments }: { layout: Layout; sources: Source[]; segments: Segment[] }) {
   const p = useProject()
   const [open, setOpen] = useState<number | null>(null)
-  const scale = pxPerM(p)
-  const heading = systemHeading(p)
-  const tv = useMemo(() => tvLocal(p), [p.tv, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
-  const rows = useMemo(() => {
-    if (!p.listener || !scale) return []
-    const evaluate = createEvaluator(layout, sources, p.calibrated, tv)
-    const seats = [
-      { id: 0, name: 'Główne miejsce', at: { fwd: 0, right: 0 } },
-      ...p.people.map((o) => ({ id: o.id, name: personName(o), at: planToLocal(o.at, p.listener!, heading, scale) })),
-    ]
-    return seats.map((s) => {
-      const blocked = isBlocked(s.at, segments)
-      return {
-        ...s, blocked, q: evaluate(s.at.fwd, s.at.right),
-        hint: blocked ? null : suggestion({ layout, sources, calibrated: p.calibrated, tv, segments }, s.at.fwd, s.at.right),
-      }
-    }).sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.q.level - b.q.level)
-  }, [layout, sources, segments, p.calibrated, p.people, p.listener, heading, scale, tv])
+  const rows = useMemo(
+    () => seatResults(p, layout, sources, segments),
+    [layout, sources, segments, p.calibrated, p.people, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm, p.tv],
+  )
 
   return (
     <Stack gap="xs">

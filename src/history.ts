@@ -53,10 +53,34 @@ function travel(from: 'past' | 'future') {
 }
 
 /** Akcja, która zawsze jest osobnym krokiem historii, nawet tuż po innej zmianie. */
-const discrete = (action: () => void) => () => {
+const discrete = (action: () => void) => () => asOneStep(action)
+/** Wykonuje zmiany jako jeden, osobny krok historii (używa tego m.in. API agentów). */
+export function asOneStep<T>(action: () => T): T {
   endBurst()
-  action()
+  try {
+    return action()
+  } finally {
+    endBurst()
+  }
+}
+
+/** Wykonuje zmiany i wycofuje je bez śladu w historii; zwraca wynik akcji. */
+export function withoutTrace<T>(action: () => T): T {
+  const saved = useProject.getState()
+  const h = useHistory.getState()
   endBurst()
+  try {
+    return action()
+  } finally {
+    applying = true
+    try {
+      useProject.setState(saved, true)
+    } finally {
+      applying = false
+    }
+    endBurst()
+    useHistory.setState(h, true)
+  }
 }
 
 export const revertToFile = discrete(() => useProject.getState().revertToFile())

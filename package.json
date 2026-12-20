@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "predev": "node scripts/copy-pdfjs.mjs",
-    "prebuild": "node scripts/copy-pdfjs.mjs"
+    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "atmos": "node --disable-warning=ExperimentalWarning scripts/atmos.mjs"
   },
   "dependencies": {
     "@mantine/core": "^9.9.1",

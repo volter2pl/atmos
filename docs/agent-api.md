@@ -1,0 +1,53 @@
+# API dla agentów AI – kontrakt
+
+Atmos Planer ma programowe API, przez które agent AI obsługuje wszystko, co operator robi myszą: wczytuje projekt, czyta pokój w metrach, wybiera i przesuwa głośniki, ocenia miejsca i zapisuje wynik. Dzięki temu agent nie musi klikać, mierzyć pikseli ani zgadywać skali z obrazu.
+
+Pełny opis poleceń daje samo API: `atmos.help()`. Ten dokument opisuje to, czego help nie mówi: jak API jest zbudowane i jakich zasad trzeba pilnować przy rozwijaniu aplikacji.
+
+## Jak z niego korzystać
+
+**W przeglądarce.** Aplikacja tworzy obiekt `window.atmos` i przy starcie wypisuje help w konsoli (`console.info`). Agent z narzędziami przeglądarki wywołuje polecenia w kontekście strony, a operator widzi zmiany na planie na żywo.
+
+**W Node, bez przeglądarki.** Ten sam kontrakt działa na pliku projektu:
+
+```sh
+npm run -s atmos -- projekt.atmos.json                    # interaktywna konsola
+npm run -s atmos -- projekt.atmos.json -e "atmos.compare()"
+npm run -s atmos -- projekt.atmos.json -e "atmos.layout.select('5.1.4'); return atmos.evaluate()" -o wynik.atmos.json
+```
+
+Wynik trafia na stdout (tekst bez zmian, reszta jako JSON), komunikaty na stderr. Szczegóły: `atmos.help('cli')`. W Node nie da się wczytać planu PDF ani obrazu. Tę część robi operator w aplikacji.
+
+**Typowa współpraca.** Operator wczytuje rzut, ustawia skalę, wysokość, ściany, telewizor i miejsca, eksportuje `.atmos.json` i daje go agentowi z poleceniem typu „dobierz głośniki w systemie 5.1.4 albo zaproponuj najlepszy”. Agent pracuje na API (`atmos.help('start')`) i oddaje plik zapisany przez `atmos.project.save()`, który operator otwiera w aplikacji.
+
+## Budowa
+
+| Plik | Rola |
+| --- | --- |
+| `src/agent/api.ts` | Rdzeń: rejestr poleceń (`def(...)`), walidacja argumentów, format wyników, help generowany z rejestru. Nie zależy od DOM. |
+| `src/agent/help.ts` | Tematy helpa wspólne dla wielu poleceń: `start`, `coords`, `model`, `cli`. |
+| `src/agent/browser.ts` | Środowisko przeglądarki: `window.atmos`, pobieranie pliku, wczytywanie planu (pdf.js), komunikat w konsoli. |
+| `src/agent/cli.ts`, `scripts/atmos.mjs` | Środowisko Node: pliki na dysku, REPL i `-e`. Node uruchamia źródła `.ts` bez budowania. |
+| `src/analysis.ts` | Wyniki wspólne dla interfejsu i API: oceny miejsc, uwagi (`warnings`), pełna analiza układu. |
+| `src/agent/api.test.ts`, `src/agent/cli.test.ts` | Test kontraktu i test uruchomienia w Node. |
+
+API działa na tym samym stanie (`useProject` w `src/store.ts`) i tych samych akcjach co interfejs. Zmianę z konsoli od razu widać na ekranie, a trafia ona do autozapisu i historii cofania. Każde polecenie zmieniające projekt jest jednym krokiem historii (`asOneStep` w `src/history.ts`). `atmos.preview` i `atmos.compare` liczą warianty przez `withoutTrace` i nie zostawiają śladu ani w projekcie, ani w historii.
+
+## Zasady kontraktu
+
+Agenci, którzy korzystają z API, opierają się na nazwach poleceń, argumentach i polach wyników. Prompty i skrypty operatorów powstają poza tym repozytorium, więc test ich nie wyłapie. Dlatego:
+
+1. **Każda nowa funkcja aplikacji dostaje polecenie w API.** Jeśli operator może coś zrobić myszą, agent musi móc to zrobić poleceniem. Dodaj `def(...)` w `src/agent/api.ts` z krótkim opisem (`summary`) i, gdy trzeba, szczegółami (`details`). Dopisz nazwę do listy `COMMANDS` w `src/agent/api.test.ts` i podnieś wersję pomocniczą w `API_VERSION` (np. 1.0.0 → 1.1.0).
+2. **Nie zmieniaj ani nie usuwaj tego, co istnieje.** Nazwy poleceń, kolejność i znaczenie argumentów, nazwy i jednostki pól wyniku, kody uwag (`warnings[].code`) oraz tematy helpa są stałe. Nowe pola i nowe, opcjonalne argumenty wolno dodawać. Zmiana łamiąca wymaga decyzji właściciela projektu, podniesienia wersji głównej i wpisu w historii zmian poniżej.
+3. **API nie liczy niczego po swojemu.** Oceny, uwagi i ograniczenia biorą się z tych samych funkcji co interfejs (`src/analysis.ts`, `src/acoustics/*`, akcje store). Jeśli dodajesz do interfejsu nowy wynik lub ostrzeżenie, policz je w funkcji wspólnej i pokaż w obu miejscach. Nowe ostrzeżenie to nowy kod w `Warning` i tekst w `WARNING_TEXT`.
+4. **Jednostki i układy współrzędnych są stałe.** Metry, stopnie, dB i ms. Punkty przyjmujemy jako `{x,y}` (metry planu), `{fwd,right}` (metry względem słuchacza) i `{px,py}` (piksele planu), opisane w `atmos.help('coords')`. Nowe polecenia przyjmują punkty przez `toPx(...)` i zwracają je przez `out(...)`.
+5. **Wyniki to zwykły JSON.** Bez klas, `Map`, `Blob` i funkcji, z liczbami zaokrąglonymi funkcją `r()`. Agent dostaje wynik jako tekst, więc ma być zwięzły.
+6. **Błędy rzucają `AtmosError` z podpowiedzią,** co zrobić (np. które polecenie wywołać najpierw). Agent nie widzi interfejsu, więc komunikat to jego jedyna wskazówka.
+7. **Kod importowany przez `api.ts` musi działać w Node.** Bez DOM i modułów przeglądarki (pdf.js, `import.meta.env`) oraz bez składni TS, której Node nie usuwa sam (`enum`, `namespace`, parameter properties). Kod zależny od środowiska należy do `Env` (`browser.ts`, `cli.ts`). Pilnuje tego `src/agent/cli.test.ts`.
+8. **Help jest częścią funkcji.** Opis polecenia piszemy dla agenta, który widzi aplikację pierwszy raz: co robi, czego wymaga, co może zaskoczyć (np. przycinanie kątów, ruch pary przy symetrii).
+
+`npm test` sprawdza listę poleceń, obecność każdego polecenia w helpie, kształt wyniku `evaluate()`, układy współrzędnych, cofanie oraz zapis i odczyt projektu. Gdy test kontraktu nie przechodzi, najpierw sprawdź, czy zmiana go nie łamie. Dopiero potem poprawiaj test.
+
+## Historia zmian kontraktu
+
+- **1.0.0** – pierwsza wersja: projekt i plan, pomieszczenie, skala, telewizor i słuchacz, ściany, układy i głośniki, opcje, osoby, miarki, ocena (`evaluate`, `probe`, `map`, `compare`, `preview`), kroki kreatora; konsola w Node.

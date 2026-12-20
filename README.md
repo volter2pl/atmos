@@ -39,6 +39,16 @@ Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i k
 
 Model nie uwzględnia odbić, mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 
+## Dla agentów AI
+
+Aplikację można obsługiwać poleceniami zamiast myszą. W konsoli przeglądarki jest obiekt `atmos`, a przy starcie wypisuje się jego opis (`atmos.help()`). Agent czyta tam pokój w metrach, wybiera i przesuwa głośniki, ocenia miejsca i zapisuje projekt. To samo działa bez przeglądarki na wyeksportowanym pliku:
+
+```sh
+npm run -s atmos -- projekt.atmos.json -e "atmos.compare()"
+```
+
+Wystarczy wyeksportować projekt i dać go agentowi z poleceniem, np. „dobierz mi głośniki 5.1.4 albo zaproponuj najlepszy układ”. Więcej: [docs/agent-api.md](docs/agent-api.md).
+
 ## Dla programistów
 
 Potrzebujesz Node.js 22.
@@ -46,7 +56,7 @@ Potrzebujesz Node.js 22.
 ```sh
 npm install
 npm run dev      # http://localhost:5173/atmos/
-npm test         # testy geometrii, modelu i miarek
+npm test         # testy geometrii, modelu, miarek i kontraktu API agentów
 npm run build    # wersja produkcyjna w dist/
 ```
 
@@ -58,6 +68,7 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/acoustics/seats.ts` – miejsca osób: opis oceny i podpowiedzi
 - `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs
+- `src/agent/` – API dla agentów AI; zasady w [docs/agent-api.md](docs/agent-api.md)
 
 Push do `main` uruchamia testy i publikuje aplikację na GitHub Pages. W nowym repozytorium ustaw raz **Settings → Pages → Source: GitHub Actions**.
 
