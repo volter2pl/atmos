@@ -51,6 +51,8 @@ interface Ui {
   /** Linia ściany w trakcie rysowania */
   activeWall: number | null
   hoverWall: number | null
+  /** Ustawienia z ostatnio wczytanego lub wyeksportowanego pliku, do których można wrócić */
+  fileState: Settings | null
 }
 
 export const initial: Project = {
@@ -59,12 +61,30 @@ export const initial: Project = {
   symmetric: true, tvFollows: false, calibrated: true,
   measures: [], showMeasures: true, showPeople: true, walls: [], people: [],
 }
-const ui: Ui = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null }
+const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null } satisfies Partial<Ui>
+const ui: Ui = { ...transient, fileState: null }
+
+export type Settings = Omit<Project, 'plan'>
+const SETTINGS_KEYS = Object.keys(initial).filter((k) => k !== 'plan') as (keyof Settings)[]
+export const settingsOf = (p: Project): Settings =>
+  Object.fromEntries(SETTINGS_KEYS.map((k) => [k, p[k]])) as unknown as Settings
+/** Czy ustawienia różnią się od zapisanych w pliku; sam krok kreatora się nie liczy. */
+export const differsFromFile = (p: Project & Ui) =>
+  p.fileState !== null && SETTINGS_KEYS.some((k) => k !== 'step' && JSON.stringify(p[k]) !== JSON.stringify(p.fileState![k]))
+
+/** Najdalszy krok, dla którego są już dane; bieżący krok nie może go wyprzedzać. */
+export function clampStep(p: Project): Step {
+  const last: Step = !p.plan ? 'import' : pxPerM(p) === null ? 'scale' : !p.tv || !p.listener ? 'tv' : 'design'
+  return STEPS[Math.min(STEPS.indexOf(p.step), STEPS.indexOf(last))]
+}
 
 interface Actions {
   patch: (p: Partial<Project & Ui>) => void
   setPlan: (plan: ImportedPlan, fileName: string) => void
   openProject: (project: Project) => void
+  /** Wraca do stanu z ostatnio wczytanego lub wyeksportowanego pliku */
+  revertToFile: () => void
+  markExported: () => void
   setRuler: (ruler: Project['ruler'], cm?: number | null) => void
   setView: (tv: Point, listener: Point) => void
   moveListener: (listener: Point) => void
@@ -127,7 +147,12 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const { ceiling, ear, tvInches } = getState()
     setState({ ...initial, ...ui, ceiling, ear, tvInches, plan, fileName, step: 'height' })
   },
-  openProject: (project) => setState({ ...project, ...ui }),
+  openProject: (project) => setState({ ...project, ...ui, fileState: settingsOf(project) }),
+  revertToFile: () => {
+    const { fileState, plan } = getState()
+    if (fileState) setState({ ...fileState, ...transient, step: clampStep({ ...fileState, plan }) })
+  },
+  markExported: () => setState((s) => ({ fileState: settingsOf(s) })),
   // Zmiana skali unieważnia odległości w metrach, więc głośniki wracają do ustawienia zalecanego.
   setRuler: (ruler, cm) => {
     const s = { ...getState(), ruler, rulerCm: cm === undefined ? getState().rulerCm : cm }
@@ -216,7 +241,7 @@ export function speakerPoints(p: Project): SpeakerPoints {
 const db = createStore('atmos-planer', 'project')
 const KEY = 'current'
 const SETTINGS_KEY = 'atmos-planer'
-type Settings = Omit<Project, 'plan'>
+const FILE_STATE_KEY = 'fileState'
 /** planId wiąże ustawienia z obrazem, do którego należą */
 type SavedPlan = Partial<Project> & { planId?: string }
 
@@ -229,7 +254,8 @@ export async function restoreProject() {
       const raw = localStorage.getItem(SETTINGS_KEY)
       const local = raw ? (JSON.parse(raw) as { planId: string; settings: Settings }) : null
       const settings = local && local.planId === planId ? local.settings : { step: 'height' as Step, ...saved }
-      useProject.setState({ ...initial, ...settings, plan: saved.plan })
+      const file = await get<{ planId: string; settings: Settings }>(FILE_STATE_KEY, db).catch(() => undefined)
+      useProject.setState({ ...initial, ...settings, plan: saved.plan, fileState: file?.planId === planId ? file.settings : null })
     }
   } catch (e) {
     console.warn('Nie udało się odczytać zapisanego projektu', e)
@@ -241,9 +267,8 @@ export async function restoreProject() {
     clearTimeout(timer)
     timer = undefined
     const s = useProject.getState()
-    const settings = Object.fromEntries(Object.keys(initial).filter((k) => k !== 'plan').map((k) => [k, s[k as keyof Project]]))
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ planId, settings }))
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ planId, settings: settingsOf(s) }))
     } catch (e) {
       console.warn('Autozapis nie powiódł się', e)
     }
@@ -253,6 +278,10 @@ export async function restoreProject() {
       planId = crypto.randomUUID()
       const write = s.plan ? set(KEY, { plan: s.plan, fileName: s.fileName, planId }, db) : del(KEY, db)
       write.catch((e) => console.warn('Zapis planu nie powiódł się', e))
+    }
+    if (s.fileState !== prev.fileState) {
+      const write = s.fileState ? set(FILE_STATE_KEY, { planId, settings: s.fileState }, db) : del(FILE_STATE_KEY, db)
+      write.catch((e) => console.warn('Zapis stanu pliku nie powiódł się', e))
     }
     clearTimeout(timer)
     timer = setTimeout(saveSettings, 300)

@@ -1,10 +1,11 @@
 import { Accordion, ActionIcon, Anchor, Button, Group, NumberInput, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconDownload, IconHelpCircle, IconRefresh, IconTrash } from '@tabler/icons-react'
-import { useState, type ReactNode } from 'react'
+import { IconArrowBackUp, IconArrowForwardUp, IconDownload, IconFilePlus, IconHelpCircle, IconRestore, IconTrash } from '@tabler/icons-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { wallLength } from '../acoustics/walls'
 import { downloadProject } from '../projectFile'
-import { pxPerM, STEPS, useProject, type Step } from '../store'
+import { bindUndoKeys, redo, revertToFile, undo, useHistory } from '../history'
+import { differsFromFile, pxPerM, STEPS, useProject, type Step } from '../store'
 import { DesignPanel } from './DesignPanel'
 import { HelpModal } from './HelpModal'
 
@@ -14,11 +15,16 @@ export function Sidebar() {
   const [help, { open, close }] = useDisclosure(false)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
+  const canUndo = useHistory((h) => h.past.length > 0)
+  const canRedo = useHistory((h) => h.future.length > 0)
+  const dirty = useProject(differsFromFile)
+  useEffect(bindUndoKeys, [])
   const exportProject = async () => {
     setExporting(true)
     setExportError(false)
     try {
       await downloadProject(useProject.getState())
+      useProject.getState().markExported()
     } catch (e) {
       console.error(e)
       setExportError(true)
@@ -58,15 +64,30 @@ export function Sidebar() {
           )}
           <Tooltip label="Jak to liczymy"><ActionIcon variant="subtle" aria-label="Jak to liczymy" onClick={open}><IconHelpCircle size={20} /></ActionIcon></Tooltip>
           {p.plan && (
-            <Tooltip label="Nowy plan">
+            <Tooltip label="Nowy plan lub projekt">
               <ActionIcon
-                variant="subtle" color="gray" aria-label="Nowy plan"
+                variant="subtle" color="gray" aria-label="Nowy plan lub projekt"
                 onClick={() => p.patch({ step: 'import' })}
-              ><IconRefresh size={20} /></ActionIcon>
+              ><IconFilePlus size={20} /></ActionIcon>
             </Tooltip>
           )}
         </Group>
       </Group>
+      {p.plan && (
+        <Group gap={4}>
+          <Tooltip label="Cofnij (Ctrl+Z)">
+            <ActionIcon variant="default" aria-label="Cofnij" disabled={!canUndo} onClick={undo}><IconArrowBackUp size={18} /></ActionIcon>
+          </Tooltip>
+          <Tooltip label="Ponów (Ctrl+Shift+Z)">
+            <ActionIcon variant="default" aria-label="Ponów" disabled={!canRedo} onClick={redo}><IconArrowForwardUp size={18} /></ActionIcon>
+          </Tooltip>
+          {dirty && (
+            <Tooltip label="Odrzuć zmiany od ostatniego wczytania lub eksportu pliku. Można to cofnąć.">
+              <Button size="compact-sm" variant="subtle" color="gray" leftSection={<IconRestore size={16} />} onClick={revertToFile}>Przywróć z pliku</Button>
+            </Tooltip>
+          )}
+        </Group>
+      )}
       {exportError && <Text size="sm" c="red">Nie udało się wyeksportować projektu. Spróbuj ponownie.</Text>}
       <HelpModal opened={help} onClose={close} />
 

@@ -3,7 +3,7 @@ import { getLayout } from './acoustics/layouts'
 import { NAME_LENGTH, type Person } from './acoustics/seats'
 import type { Wall } from './acoustics/walls'
 import type { Anchor, Measure, WallLine } from './measures'
-import { initial, MAX_PEOPLE, pxPerM, STEPS, type Project } from './store'
+import { clampStep, initial, MAX_PEOPLE, STEPS, type Project } from './store'
 
 /**
  * Plik projektu: JSON z ustawieniami i obrazem planu, więc wystarcza do odtworzenia projektu na innym komputerze.
@@ -91,10 +91,8 @@ export function parseProject(text: string): Project {
     p.placements = placements
   }
   // Nie wpuszczamy do kroku, dla którego brakuje danych.
-  const scaled = pxPerM(p) !== null
-  const last = !scaled ? 'scale' : !p.tv || !p.listener ? 'tv' : 'design'
-  const step = STEPS.find((x) => x === s.step) ?? last
-  p.step = step === 'import' ? last : STEPS[Math.min(STEPS.indexOf(step), STEPS.indexOf(last))]
+  const step = STEPS.find((x) => x === s.step)
+  p.step = clampStep({ ...p, step: !step || step === 'import' ? 'design' : step })
   return p
 }
 
