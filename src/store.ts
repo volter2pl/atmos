@@ -1,15 +1,16 @@
-import { createStore, get, set } from 'idb-keyval'
+import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
   defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { rotateHeading, type Source } from './acoustics/model'
+import { fitToWalls, isBlocked, toSegments, type Segment, type Wall } from './acoustics/walls'
 import { createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
 import type { ImportedPlan } from './planImport'
 
-export type Step = 'import' | 'height' | 'scale' | 'tv' | 'design'
-export const STEPS: Step[] = ['import', 'height', 'scale', 'tv', 'design']
+export type Step = 'import' | 'height' | 'scale' | 'tv' | 'walls' | 'design'
+export const STEPS: Step[] = ['import', 'height', 'scale', 'tv', 'walls', 'design']
 export type MapView = 'heat' | 'area' | 'none'
 
 export interface Project {
@@ -35,21 +36,25 @@ export interface Project {
   view: MapView
   measures: Measure[]
   showMeasures: boolean
+  walls: Wall[]
 }
 
 /** Stan chwilowy, bez zapisu */
 interface Ui {
   measuring: boolean
   hoverMeasure: number | null
+  /** Linia ściany w trakcie rysowania */
+  activeWall: number | null
+  hoverWall: number | null
 }
 
 const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
   symmetric: true, calibrated: true, view: 'heat',
-  measures: [], showMeasures: true,
+  measures: [], showMeasures: true, walls: [],
 }
-const ui: Ui = { measuring: false, hoverMeasure: null }
+const ui: Ui = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null }
 
 interface Actions {
   patch: (p: Partial<Project & Ui>) => void
@@ -59,6 +64,11 @@ interface Actions {
   selectLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
   resetSpeakers: () => void
+  addWallPoint: (p: Point) => void
+  undoWallPoint: () => void
+  finishWall: () => void
+  removeWall: (id: number) => void
+  fitSpeakers: () => void
   addMeasure: (a: Anchor, b: Anchor) => void
   removeMeasure: (id: number) => void
   alignToTv: () => void
@@ -78,8 +88,19 @@ const tvDistance = (p: Project) => {
 }
 const withDefaults = (p: Project): Partial<Project> => {
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
-  return layout ? { placements: defaultPlacements(layout, tvDistance(p)) } : {}
+  return layout ? { placements: fitted({ ...p, placements: defaultPlacements(layout, tvDistance(p)) }) } : {}
 }
+/** Ściany w układzie słuchacza [m]. */
+export function wallSegments(p: Project): Segment[] {
+  const scale = pxPerM(p)
+  return p.listener && scale ? toSegments(p.walls, p.listener, systemHeading(p), scale) : []
+}
+const fitted = (p: Project) => {
+  const layout = p.layoutId ? getLayout(p.layoutId) : undefined
+  return layout ? fitToWalls(layout, p.placements, wallSegments(p), p.ceiling, p.ear, p.symmetric) : p.placements
+}
+/** Punkty widoczne ze słuchacza – na nich liczymy mapę. */
+export const visibleFrom = (segs: Segment[]) => (fwd: number, right: number) => !isBlocked({ fwd, right }, segs)
 
 export const useProject = create<Project & Ui & Actions>()((setState, getState) => ({
   ...initial,
@@ -105,6 +126,23 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     if (!layout) return
     setState({ placements: movePlacement(layout, s.placements, id, fwd, right, heightAboveEars(s.ceiling, s.ear), s.symmetric) })
   },
+  addWallPoint: (pt) => {
+    const { walls, activeWall } = getState()
+    if (activeWall !== null)
+      return setState({ walls: walls.map((w) => (w.id === activeWall ? { ...w, points: [...w.points, pt] } : w)) })
+    const id = Math.max(0, ...walls.map((w) => w.id)) + 1
+    setState({ walls: [...walls, { id, points: [pt] }], activeWall: id })
+  },
+  undoWallPoint: () => {
+    const { walls, activeWall } = getState()
+    const next = walls.map((w) => (w.id === activeWall ? { ...w, points: w.points.slice(0, -1) } : w)).filter((w) => w.points.length)
+    setState({ walls: next, activeWall: next.some((w) => w.id === activeWall) ? activeWall : null })
+  },
+  finishWall: () => setState((s) => ({ walls: s.walls.filter((w) => w.points.length > 1), activeWall: null })),
+  removeWall: (id) => setState((s) => ({
+    walls: s.walls.filter((w) => w.id !== id), hoverWall: null, activeWall: s.activeWall === id ? null : s.activeWall,
+  })),
+  fitSpeakers: () => setState((s) => ({ placements: fitted(s) })),
   addMeasure: (a, b) => {
     const s = getState()
     const id = Math.max(0, ...s.measures.map((m) => m.id)) + 1
@@ -135,23 +173,53 @@ export function speakerPoints(p: Project): SpeakerPoints {
   return Object.fromEntries(sourcesOf(p).map((s) => [s.def.id, localToPlan(s.pos, p.listener!, systemHeading(p), scale)]))
 }
 
-// --- Autozapis w IndexedDB: projekt zostaje wyłącznie w przeglądarce użytkownika ---
+// --- Autozapis: projekt zostaje wyłącznie w przeglądarce użytkownika ---
+// Duży obraz planu trafia do IndexedDB tylko przy zmianie planu, a ustawienia do localStorage,
+// który zapisuje się synchronicznie, więc odświeżenie karty nie gubi ostatniej zmiany.
 const db = createStore('atmos-planer', 'project')
 const KEY = 'current'
+const SETTINGS_KEY = 'atmos-planer'
+type Settings = Omit<Project, 'plan'>
+/** planId wiąże ustawienia z obrazem, do którego należą */
+type SavedPlan = Partial<Project> & { planId?: string }
 
 export async function restoreProject() {
+  let planId = ''
   try {
-    const saved = await get<Project>(KEY, db)
-    if (saved?.plan) useProject.setState({ ...initial, ...saved })
+    const saved = await get<SavedPlan>(KEY, db)
+    if (saved?.plan) {
+      planId = saved.planId ?? ''
+      const raw = localStorage.getItem(SETTINGS_KEY)
+      const local = raw ? (JSON.parse(raw) as { planId: string; settings: Settings }) : null
+      const settings = local && local.planId === planId ? local.settings : { step: 'height' as Step, ...saved }
+      useProject.setState({ ...initial, ...settings, plan: saved.plan })
+    }
   } catch (e) {
     console.warn('Nie udało się odczytać zapisanego projektu', e)
   }
+
   let timer: ReturnType<typeof setTimeout> | undefined
-  useProject.subscribe((s) => {
+  const saveSettings = () => {
+    if (timer === undefined) return
     clearTimeout(timer)
-    timer = setTimeout(() => {
-      const data = Object.fromEntries(Object.keys(initial).map((k) => [k, s[k as keyof Project]]))
-      set(KEY, data, db).catch((e) => console.warn('Autozapis nie powiódł się', e))
-    }, 400)
+    timer = undefined
+    const s = useProject.getState()
+    const settings = Object.fromEntries(Object.keys(initial).filter((k) => k !== 'plan').map((k) => [k, s[k as keyof Project]]))
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ planId, settings }))
+    } catch (e) {
+      console.warn('Autozapis nie powiódł się', e)
+    }
+  }
+  useProject.subscribe((s, prev) => {
+    if (s.plan !== prev.plan) {
+      planId = crypto.randomUUID()
+      const write = s.plan ? set(KEY, { plan: s.plan, fileName: s.fileName, planId }, db) : del(KEY, db)
+      write.catch((e) => console.warn('Zapis planu nie powiódł się', e))
+    }
+    clearTimeout(timer)
+    timer = setTimeout(saveSettings, 300)
   })
+  window.addEventListener('pagehide', saveSettings)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSettings() })
 }

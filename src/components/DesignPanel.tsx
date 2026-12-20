@@ -1,10 +1,11 @@
 import { ActionIcon, Alert, Button, Group, SegmentedControl, Select, Stack, Switch, Table, Text, Title } from '@mantine/core'
-import { IconAlertTriangle, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash } from '@tabler/icons-react'
+import { IconAlertTriangle, IconInfoCircle, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash, IconWall } from '@tabler/icons-react'
 import { useMemo } from 'react'
 import { getLayout, LAYOUTS } from '../acoustics/layouts'
-import { computeGrid, createEvaluator, headingError, speakerReadouts, type SpeakerReadout } from '../acoustics/model'
+import { computeGrid, createEvaluator, headingError, speakerReadouts, type Source, type SpeakerReadout } from '../acoustics/model'
+import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
-import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, type MapView } from '../store'
+import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments, type MapView } from '../store'
 
 const num = (v: number, d = 2) =>
   (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -13,14 +14,15 @@ export function DesignPanel() {
   const p = useProject()
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
+  const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const result = useMemo(() => {
     if (!layout || !sources.length) return null
     return {
-      grid: computeGrid(layout, sources, p.calibrated),
+      grid: computeGrid(layout, sources, p.calibrated, visibleFrom(segments)),
       center: createEvaluator(layout, sources, p.calibrated)(0, 0),
       readouts: speakerReadouts(sources),
     }
-  }, [layout, sources, p.calibrated])
+  }, [layout, sources, p.calibrated, segments])
 
   return (
     <Stack>
@@ -60,6 +62,7 @@ export function DesignPanel() {
           </div>
 
           <Notes readouts={result.readouts} />
+          <WallNotes sources={sources} segments={segments} />
 
           <Measures />
 
@@ -67,7 +70,7 @@ export function DesignPanel() {
             <Title order={5}>Głośniki</Title>
             <Table fz="xs" verticalSpacing={4} horizontalSpacing={6}>
               <Table.Thead>
-                <Table.Tr><Table.Th /><Table.Th>Kąt (zakres)</Table.Th><Table.Th>Odległość</Table.Th><Table.Th>Opóźn.</Table.Th><Table.Th>Poziom</Table.Th></Table.Tr>
+                <Table.Tr><Table.Th /><Table.Th>Kąt (zakres)</Table.Th><Table.Th>Odległość</Table.Th>{segments.length > 0 && <Table.Th>Ściana</Table.Th>}<Table.Th>Opóźn.</Table.Th><Table.Th>Poziom</Table.Th></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {result.readouts.map((r) => (
@@ -75,6 +78,7 @@ export function DesignPanel() {
                     <Table.Td fw={700} title={r.def.name}>{r.def.label}</Table.Td>
                     <Table.Td className="num">{r.angle === null || !r.range ? 'dowolny' : `${num(r.angle, 0)}° ${r.range[0] === r.range[1] ? '' : `(${r.range[0]}–${r.range[1]}°)`}`}</Table.Td>
                     <Table.Td className="num">{num(r.distance)} m</Table.Td>
+                    {segments.length > 0 && <Table.Td className="num">{wallCell(sources.find((s) => s.def.id === r.def.id)!, segments)}</Table.Td>}
                     <Table.Td className="num">{r.def.kind === 'sub' ? '–' : `${num(r.delayMs, 1)} ms`}</Table.Td>
                     <Table.Td className="num">{r.def.kind === 'sub' ? '–' : `${num(r.trimDb, 1)} dB`}</Table.Td>
                   </Table.Tr>
@@ -82,7 +86,7 @@ export function DesignPanel() {
               </Table.Tbody>
             </Table>
             <Text size="xs" c="dimmed" mt={4}>
-              Odległość liczona od uszu. Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
+              Odległość liczona od uszu.{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
             </Text>
           </div>
           <Button variant="default" onClick={p.resetSpeakers}>Przywróć ustawienie zalecane</Button>
@@ -92,7 +96,46 @@ export function DesignPanel() {
   )
 }
 
-const anchorName = (a: Anchor) => ('speaker' in a ? a.speaker : 'punkt')
+const wallCell = (s: Source, segments: Segment[]) => {
+  if (isBlocked(s.pos, segments)) return 'za ścianą'
+  const d = wallDistances(s.pos, segments)[0]
+  return d ? `${num(d.distance)} m` : '–'
+}
+
+function WallNotes({ sources, segments }: { sources: Source[]; segments: Segment[] }) {
+  const p = useProject()
+  const behind = sources.filter((s) => isBlocked(s.pos, segments)).map((s) => s.def.label)
+  const close = sources
+    .filter((s) => s.def.kind === 'bed' && !behind.includes(s.def.label) && (wallDistances(s.pos, segments)[0]?.distance ?? Infinity) < EBU_SPEAKER_WALL)
+    .map((s) => s.def.label)
+  // Zalecenie dotyczy ścian bocznych i tylnej, więc pomijamy ścianę przed słuchaczem.
+  const listener = wallDistances({ fwd: 0, right: 0 }, segments).filter((d) => d.foot.fwd <= Math.abs(d.foot.right))[0]
+  const listenerClose = listener && listener.distance < EBU_LISTENER_WALL
+  return (
+    <Stack gap="xs">
+      {behind.length > 0 && (
+        <Alert color="red" icon={<IconAlertTriangle />} p="xs">
+          <Text size="sm">Za ścianą: {behind.join(', ')}.</Text>
+          <Button size="compact-sm" variant="light" color="red" mt={6} onClick={p.fitSpeakers}>Dosuń do ścian</Button>
+        </Alert>
+      )}
+      {(close.length > 0 || listenerClose) && (
+        <Alert color="blue" icon={<IconInfoCircle />} p="xs">
+          <Text size="sm">
+            {close.length > 0 && `Bliżej niż 1 m od ściany: ${close.join(', ')}. `}
+            {listenerClose && `Słuchacz ma do ściany ${num(listener.distance)} m. `}
+            W studiach EBU zaleca co najmniej 1 m dla głośników i 1,5 m dla słuchacza. W salonie to wskazówka, nie wymóg.
+          </Text>
+        </Alert>
+      )}
+      <Button variant="default" leftSection={<IconWall size={18} />} onClick={() => p.patch({ step: 'walls', measuring: false })}>
+        {p.walls.length ? 'Zmień ściany' : 'Zaznacz ściany'}
+      </Button>
+    </Stack>
+  )
+}
+
+const anchorName = (a: Anchor) => ('speaker' in a ? a.speaker : a.wall ? 'ściana' : 'punkt')
 
 function Measures() {
   const p = useProject()
@@ -113,7 +156,7 @@ function Measures() {
         variant={p.measuring ? 'filled' : 'default'} leftSection={<IconRuler2 size={18} />}
         onClick={() => p.patch({ measuring: !p.measuring, showMeasures: true })}
       >{p.measuring ? 'Zakończ mierzenie' : 'Dodaj miarkę'}</Button>
-      {rows.length === 0 && <Text size="xs" c="dimmed">Zmierz np. odległość głośnika od ściany. Miarka chwyta środek głośnika i podąża za nim.</Text>}
+      {rows.length === 0 && <Text size="xs" c="dimmed">Zmierz np. odległość głośnika od ściany. Miarka chwyta środek głośnika i podąża za nim, a przy zaznaczonych ścianach chwyta też ścianę i narożnik.</Text>}
       {rows.map(({ m, cm }) => (
         <Group key={m.id} justify="space-between" wrap="nowrap"
           onMouseEnter={() => p.patch({ hoverMeasure: m.id })} onMouseLeave={() => p.patch({ hoverMeasure: null })}>

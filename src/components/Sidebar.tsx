@@ -1,13 +1,15 @@
 import { Accordion, ActionIcon, Anchor, Button, Group, NumberInput, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconHelpCircle, IconRefresh } from '@tabler/icons-react'
+import { IconHelpCircle, IconRefresh, IconTrash } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
+import { wallLength } from '../acoustics/walls'
 import { pxPerM, STEPS, useProject, type Step } from '../store'
 import { DesignPanel } from './DesignPanel'
 import { HelpModal } from './HelpModal'
 
 export function Sidebar() {
   const p = useProject()
+  const placed = p.tv !== null && p.listener !== null
   const [help, { open, close }] = useDisclosure(false)
   const scale = pxPerM(p)
   const ready: Record<Step, boolean> = {
@@ -15,7 +17,8 @@ export function Sidebar() {
     height: p.plan !== null,
     scale: p.plan !== null,
     tv: scale !== null,
-    design: scale !== null && p.tv !== null && p.listener !== null,
+    walls: scale !== null && placed,
+    design: scale !== null && placed,
   }
   const go = (step: Step) => ready[step] && p.patch({ step })
 
@@ -23,7 +26,8 @@ export function Sidebar() {
     { id: 'import', label: 'Plan', summary: p.fileName || 'Wczytaj PDF lub obraz', form: p.plan ? <ReplacePlan /> : undefined },
     { id: 'height', label: 'Wysokość pomieszczenia', summary: p.plan ? `${p.ceiling.toLocaleString('pl')} m` : 'Podaj w metrach', form: <HeightForm next={() => go('scale')} /> },
     { id: 'scale', label: 'Skala', summary: scale ? `Wzorzec: ${p.rulerCm} cm` : 'Zaznacz znany wymiar', form: <ScaleForm next={() => go('tv')} /> },
-    { id: 'tv', label: 'Telewizor i kierunek patrzenia', summary: p.tv ? 'Wskazane' : 'Wskaż na planie', form: <TvForm next={() => go('design')} /> },
+    { id: 'tv', label: 'Telewizor i kierunek patrzenia', summary: p.tv ? 'Wskazane' : 'Wskaż na planie', form: <TvForm next={() => go('walls')} /> },
+    { id: 'walls', label: 'Ściany', summary: p.walls.length ? `Linie: ${p.walls.length}` : 'Opcjonalnie', form: <WallsForm next={() => go('design')} /> },
     { id: 'design', label: 'Układ głośników', summary: 'Wybierz system i dopasuj' },
   ]
 
@@ -110,6 +114,26 @@ function ScaleForm({ next }: { next: () => void }) {
           onKeyDown={(e) => e.key === 'Enter' && rulerCm && next()} />
       )}
       <Button onClick={next} disabled={!ruler || !rulerCm}>Dalej</Button>
+    </Stack>
+  )
+}
+
+function WallsForm({ next }: { next: () => void }) {
+  const p = useProject()
+  const scale = pxPerM(p)
+  return (
+    <Stack gap="xs">
+      <Text size="sm">
+        Klikaj kolejne narożniki ścian wokół miejsca odsłuchu. Linia nie musi się zamykać: w przejściach i przy otwartej części zostaw przerwę.
+      </Text>
+      {scale && p.walls.filter((w) => w.points.length > 1).map((w) => (
+        <Group key={w.id} justify="space-between" wrap="nowrap"
+          onMouseEnter={() => p.patch({ hoverWall: w.id })} onMouseLeave={() => p.patch({ hoverWall: null })}>
+          <Text size="sm"><b>Linia {w.id}</b>: {(wallLength(w) / scale).toLocaleString('pl', { maximumFractionDigits: 1 })} m</Text>
+          <ActionIcon variant="subtle" color="red" aria-label={`Usuń linię ${w.id}`} onClick={() => p.removeWall(w.id)}><IconTrash size={16} /></ActionIcon>
+        </Group>
+      ))}
+      <Button onClick={next}>{p.walls.length ? 'Dalej' : 'Pomiń'}</Button>
     </Stack>
   )
 }

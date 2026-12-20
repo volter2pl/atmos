@@ -15,7 +15,8 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 - **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem.
 - **Pilnuje kątów Dolby.** Głośnika nie da się wysunąć poza zalecany zakres, a podczas przeciągania widać dozwolony obszar.
 - **Pokazuje, gdzie usiąść.** Mapa cieplna zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
-- **Daje wymiary do montażu.** Miarka chwyta środek głośnika i podaje odległość od ściany.
+- **Zna Twoje ściany.** Zaznacz je na planie, a program dosunie głośniki do pokoju, ostrzeże, gdy któryś wypadnie za ścianą, i przytnie mapę.
+- **Daje wymiary do montażu.** Odległości od ścian widać przy każdym głośniku, a miarką zmierzysz resztę.
 - **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
@@ -26,13 +27,14 @@ Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja
 1. Wczytaj plan i podaj wysokość pomieszczenia.
 2. Zaznacz na planie znany wymiar i wpisz jego długość.
 3. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
-4. Wybierz układ i dopasuj głośniki do swojego pokoju.
+4. Jeśli chcesz, zaznacz ściany.
+5. Wybierz układ i dopasuj głośniki do swojego pokoju.
 
 ## Skąd biorą się wyniki
 
 Kąty pochodzą z oficjalnych kart Dolby. Mapa uwzględnia czas dotarcia, poziom i kierunek dźwięku z każdego głośnika, a progi opierają się na wytycznych EBU oraz publikacjach AES i IEEE. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md).
 
-Model nie uwzględnia odbić, mebli ani rezonansów basu i nie wie, gdzie są ściany. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
+Model nie uwzględnia odbić, mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 
 ## Dla programistów
 

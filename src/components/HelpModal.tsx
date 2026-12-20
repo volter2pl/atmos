@@ -26,8 +26,8 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
       <div>
         <Title order={5}>Czego model nie obejmuje</Title>
         <Text size="sm">
-          Odbić od ścian i mebli, pogłosu, rezonansów basu ani charakterystyki konkretnych głośników. Program nie wie też, gdzie są ściany:
-          sprawdź na planie, czy głośnik nie wypada w ścianie, oknie lub przejściu.
+          Odbić od ścian i mebli, pogłosu, rezonansów basu ani charakterystyki konkretnych głośników. Zaznaczone ściany
+          służą do ostrzeżeń, wymiarów i przycięcia mapy, ale nie zmieniają oceny dźwięku. Okna, drzwi i przejścia sprawdź na planie.
         </Text>
       </div>
       <div>

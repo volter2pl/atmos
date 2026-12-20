@@ -9,14 +9,17 @@ import {
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Quality } from '../acoustics/model'
+import { isBlocked, wallDistances } from '../acoustics/walls'
 import { paintGrid, RAMP_CSS } from '../heatmap'
-import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor } from '../measures'
-import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, useProject } from '../store'
+import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor, type WallLine } from '../measures'
+import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments } from '../store'
 
 const INK = '#1a1a19'
 const ACCENT = '#184f95'
 const TOOL = '#c2410c'
 const MEASURE = '#6d28d9'
+const WALL = '#0f766e'
+const BLOCKED = '#b91c1c'
 /** Zasięg chwytania środka głośnika [px ekranu] */
 const SNAP_PX = 22
 const cm = (m: number) => `${Math.round(m * 100)} cm`
@@ -69,18 +72,39 @@ export function PlanCanvas() {
     })
 
   const pointer = (): Point | null => stageRef.current?.getRelativePointerPosition() ?? null
-  const drawing = p.step === 'scale' || p.step === 'tv'
+  const drawing = p.step === 'scale' || p.step === 'tv' || p.step === 'walls'
   const design = p.step === 'design' && layout && p.listener && scale
   const measuring = Boolean(design) && p.measuring
   const u = 1 / view.scale // 1 px ekranu w jednostkach planu
   const spk = design ? speakerPoints(p) : {}
+  const wallLines = measuring ? p.walls.flatMap((w) => w.points.slice(1).map((q, i): WallLine => [w.points[i], q])) : []
+  const pick = (pt: Point) => pickAnchor(pt, spk, SNAP_PX * u, wallLines)
   const snapTo = (from: Point, to: Point) => snapOrtho(from, to, p.step === 'scale' ? 3 : 7)
+
+  // --- Ściany ---
+  const activeWall = p.walls.find((w) => w.id === p.activeWall)
+  const wallEnd = activeWall?.points.at(-1)
+  const wallVertices = p.walls.flatMap((w) => w.points)
+  /** Chwyta istniejący narożnik, a poza nim prostuje do pionu i poziomu. */
+  const wallPoint = (pt: Point): Point =>
+    wallVertices.find((v) => Math.hypot(v.x - pt.x, v.y - pt.y) < 12 * u) ?? (wallEnd ? snapTo(wallEnd, pt) : pt)
+  const { finishWall, undoWallPoint } = p
+  useEffect(() => {
+    if (p.step !== 'walls') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return
+      if (e.key === 'Escape') finishWall()
+      if (e.key === 'Backspace') { e.preventDefault(); undoWallPoint() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); finishWall() }
+  }, [p.step, finishWall, undoWallPoint])
 
   const onClick = () => {
     const pt = pointer()
     if (!pt) return
     if (measuring) {
-      const anchor = pickAnchor(pt, spk, SNAP_PX * u)
+      const anchor = pick(pt)
       if (!measureStart) return setMeasureStart(anchor)
       const r = resolveMeasure(createMeasure(0, measureStart, anchor, spk), spk)
       if (!r || Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < 5) return
@@ -88,6 +112,15 @@ export function PlanCanvas() {
       return setMeasureStart(null)
     }
     if (!drawing) return
+    if (p.step === 'walls') {
+      const q = wallPoint(pt)
+      // Ponowne kliknięcie końca (także dwuklik) zamyka linię.
+      if (wallEnd && Math.hypot(q.x - wallEnd.x, q.y - wallEnd.y) < 8 * u) return p.finishWall()
+      const closes = activeWall && activeWall.points.length > 2 && q === activeWall.points[0]
+      p.addWallPoint(q)
+      if (closes) p.finishWall()
+      return
+    }
     if (!pending) return setPending(pt)
     const end = snapTo(pending, pt)
     if (Math.hypot(end.x - pending.x, end.y - pending.y) < 5) return
@@ -98,9 +131,10 @@ export function PlanCanvas() {
 
   // --- Mapa jakości ---
   const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
+  const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const grid = useMemo(
-    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated) : null),
-    [layout, sources, p.calibrated],
+    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments)) : null),
+    [layout, sources, p.calibrated, segments],
   )
   const raster = useMemo(() => (grid && p.view !== 'none' ? paintGrid(grid, p.view) : null), [grid, p.view])
   const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
@@ -118,8 +152,10 @@ export function PlanCanvas() {
   }
 
   const activeDef = layout?.speakers.find((s) => s.id === active)
-  const hoverAnchor = measuring && cursor ? pickAnchor(cursor, spk, SNAP_PX * u) : null
+  const hoverAnchor = measuring && cursor ? pick(cursor) : null
   const snapped = hoverAnchor && 'speaker' in hoverAnchor ? spk[hoverAnchor.speaker] : null
+  // Chwycona ściana lub narożnik: znacznik w miejscu, do którego miarka się przyklei.
+  const wallSnap = hoverAnchor && 'point' in hoverAnchor && hoverAnchor.point !== cursor ? hoverAnchor.point : null
   const measurePreview = measureStart && hoverAnchor
     ? resolveMeasure(createMeasure(0, measureStart, hoverAnchor, spk), spk) : null
   const startPoint = measureStart && resolveMeasure({ id: 0, a: measureStart, b: measureStart, axis: null }, spk)?.a
@@ -128,7 +164,7 @@ export function PlanCanvas() {
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0, cursor: drawing || measuring ? 'crosshair' : 'grab' }}>
       {measuring && <Hint>{measureStart ? 'Kliknij koniec miarki. Esc anuluje' : 'Kliknij ścianę lub głośnik, od którego mierzysz. Esc kończy'}</Hint>}
-      {drawing && <Hint>{hintFor(p.step, pending !== null)}</Hint>}
+      {drawing && <Hint>{hintFor(p.step, pending !== null || Boolean(activeWall))}</Hint>}
       {width > 0 && height > 0 && (
         <Stage
           ref={stageRef} width={width} height={height} scaleX={view.scale} scaleY={view.scale} x={view.x} y={view.y} draggable
@@ -173,6 +209,21 @@ export function PlanCanvas() {
             />
           </Layer>
           <Layer>
+            {(p.step === 'walls' || p.step === 'design') && p.walls.map((w) => (
+              <KGroup key={w.id} listening={false}>
+                <Line points={w.points.flatMap((q) => [q.x, q.y])} stroke={WALL} strokeWidth={(p.hoverWall === w.id ? 6 : 3) * u} lineJoin="round" opacity={p.step === 'walls' ? 1 : 0.6} />
+                {p.step === 'walls' && w.points.map((q, i) => <Circle key={i} {...q} radius={4 * u} fill="#fff" stroke={WALL} strokeWidth={2 * u} />)}
+              </KGroup>
+            ))}
+            {p.step === 'walls' && cursor && (() => {
+              const q = wallPoint(cursor)
+              return (
+                <KGroup listening={false}>
+                  {wallEnd && <Line points={[wallEnd.x, wallEnd.y, q.x, q.y]} stroke={WALL} strokeWidth={2 * u} dash={[6 * u, 4 * u]} />}
+                  <Circle {...q} radius={5 * u} fill={WALL} />
+                </KGroup>
+              )
+            })()}
             {p.ruler && (p.step === 'scale') && <Ruler a={p.ruler.a} b={p.ruler.b} u={u} label={p.rulerCm ? `${p.rulerCm} cm` : '?'} />}
             {p.step === 'scale' && pending && preview && <Ruler a={pending} b={preview} u={u} />}
             {p.step === 'tv' && pending && (
@@ -181,7 +232,7 @@ export function PlanCanvas() {
                 {preview && <Arrow points={[preview.x, preview.y, pending.x, pending.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />}
               </>
             )}
-            {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'design') && (
+            {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'walls' || p.step === 'design') && (
               <Tv at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} />
             )}
             {p.step === 'tv' && p.tv && p.listener && !pending && (
@@ -206,7 +257,7 @@ export function PlanCanvas() {
                   const pos = localToPlan(s.pos, p.listener!, heading, scale)
                   return (
                     <SpeakerMark
-                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring}
+                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring} blocked={isBlocked(s.pos, segments)}
                       toCenter={Math.atan2(p.listener!.y - pos.y, p.listener!.x - pos.x)}
                       onHover={(on) => { if (!dragging) setActive(on ? s.def.id : null) }}
                       onDrag={(on) => { setDragging(on); setActive(on ? s.def.id : null) }}
@@ -219,12 +270,18 @@ export function PlanCanvas() {
                     />
                   )
                 })}
+                {activeDef && sources.filter((s) => s.def.id === active && !isBlocked(s.pos, segments)).flatMap((s) =>
+                  wallDistances(s.pos, segments).map((d, i) => (
+                    <Ruler key={i} u={u} color={WALL} label={cm(d.distance)}
+                      a={localToPlan(s.pos, p.listener!, heading, scale)} b={localToPlan(d.foot, p.listener!, heading, scale)} />
+                  )))}
                 {p.showMeasures && p.measures.map((m) => {
                   const r = resolveMeasure(m, spk)
                   return r && <Ruler key={m.id} {...r} u={u} color={MEASURE} bold={p.hoverMeasure === m.id} label={`${m.id}:  ${cm(lengthM(r, scale))}`} />
                 })}
                 {measuring && startPoint && <Circle {...startPoint} radius={5 * u} fill={MEASURE} listening={false} />}
                 {measurePreview && <Ruler {...measurePreview} u={u} color={MEASURE} label={cm(lengthM(measurePreview, scale))} />}
+                {wallSnap && <Circle {...((hoverAnchor && 'point' in hoverAnchor && hoverAnchor.wall && measurePreview?.b) || wallSnap)} radius={8 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
                 {snapped && <Circle {...snapped} radius={22 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
               </KGroup>
             )}
@@ -243,7 +300,9 @@ export function PlanCanvas() {
 }
 
 const hintFor = (step: string, started: boolean) =>
-  step === 'scale'
+  step === 'walls'
+    ? started ? 'Kliknij kolejny narożnik. Esc kończy linię, Backspace cofa' : 'Kliknij początek ściany'
+    : step === 'scale'
     ? started ? 'Kliknij koniec wymiaru' : 'Kliknij początek znanego wymiaru na planie'
     : started ? 'Kliknij miejsce, z którego oglądasz – strzałka wskaże telewizor' : 'Kliknij środek telewizora'
 
@@ -253,6 +312,8 @@ const Hint = ({ children }: { children: React.ReactNode }) => (
 
 function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: number; label?: string; color?: string; bold?: boolean }) {
   const w = (bold ? 4 : 2) * u
+  // Krótki wymiar: etykieta nad głośnikiem, żeby go nie zasłaniała
+  const lift = (Math.hypot(b.x - a.x, b.y - a.y) < 60 * u ? 24 : 8) * u
   const ang = toDeg(Math.atan2(b.y - a.y, b.x - a.x))
   const tick = (pt: Point) => <Line x={pt.x} y={pt.y} rotation={ang} points={[0, -9 * u, 0, 9 * u]} stroke={color} strokeWidth={w} />
   return (
@@ -260,7 +321,7 @@ function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: 
       <Line points={[a.x, a.y, b.x, b.y]} stroke={color} strokeWidth={w} />
       {tick(a)}{tick(b)}
       {label && (
-        <Label x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 8 * u}>
+        <Label x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - lift}>
           <Tag fill={color} cornerRadius={4 * u} pointerDirection="down" pointerWidth={8 * u} pointerHeight={5 * u} />
           <KText text={label} fontSize={13 * u} padding={5 * u} fill="#fff" fontStyle="bold" />
         </Label>
@@ -316,12 +377,12 @@ function Listener({ at, heading, u, locked, onMove, onActive }: {
   )
 }
 
-function SpeakerMark({ def, at, u, active, locked, toCenter, onHover, onDrag, onMove }: {
-  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; toCenter: number
+function SpeakerMark({ def, at, u, active, locked, blocked, toCenter, onHover, onDrag, onMove }: {
+  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; blocked: boolean; toCenter: number
   onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
 }) {
   const size = 30 * u
-  const stroke = active ? TOOL : INK
+  const stroke = blocked ? BLOCKED : active ? TOOL : INK
   return (
     <KGroup
       name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked}

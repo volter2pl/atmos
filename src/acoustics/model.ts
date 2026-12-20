@@ -139,7 +139,7 @@ export interface QualityGrid {
 }
 
 /** Siatka ocen na obszarze wyznaczonym przez głośniki na wysokości uszu. */
-export function computeGrid(layout: Layout, sources: Source[], calibrated: boolean, step = 0.05): QualityGrid {
+export function computeGrid(layout: Layout, sources: Source[], calibrated: boolean, visible: (fwd: number, right: number) => boolean = () => true, step = 0.05): QualityGrid {
   const evaluate = createEvaluator(layout, sources, calibrated)
   const hull = sources
     .filter((s) => s.def.kind === 'bed')
@@ -160,7 +160,7 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
     for (let i = 0; i < cols; i++) {
       const f = fwd0 + j * step
       const r = right0 + i * step
-      if (!pointInPolygon(f, r, hull)) continue
+      if (!pointInPolygon(f, r, hull) || !visible(f, r)) continue
       const k = j * cols + i
       const q = evaluate(f, r)
       inside[k] = 1
@@ -172,7 +172,7 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
   // Rozmiar obszaru mierzony wzdłuż osi przechodzących przez punkt odsłuchu.
   const extent = (df: number, dr: number) => {
     let d = 0
-    while (d < 5 && evaluate(df * (d + 0.01), dr * (d + 0.01)).margin > 0) d += 0.01
+    while (d < 5 && visible(df * (d + 0.01), dr * (d + 0.01)) && evaluate(df * (d + 0.01), dr * (d + 0.01)).margin > 0) d += 0.01
     return d
   }
   return {

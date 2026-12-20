@@ -56,7 +56,15 @@ Kontrola: dla odległości 2–4 m obszar ma 0,7–1,4 m szerokości, czyli prom
 
 ## 3. Czego model nie obejmuje
 
-Odbić, pogłosu, rezonansów pomieszczenia, kierunkowości konkretnych głośników, przeszkód i położenia ścian. EBU zaleca (dla studia) głośniki ≥ 1 m od ścian i słuchacza ≥ 1,5 m od ścian; program tego nie sprawdza, bo nie zna obrysu pokoju.
+Odbić, pogłosu, rezonansów pomieszczenia, kierunkowości konkretnych głośników, przeszkód.
+
+Ściany zaznaczone przez użytkownika nie zmieniają oceny dźwięku. Służą do:
+
+- ostrzeżenia, gdy ściana przecina linię słuchacz–głośnik,
+- przycięcia mapy do miejsc widocznych z punktu odsłuchu,
+- pomiaru odległości prostopadłej do ścian,
+- dosunięcia głośników do pokoju z zachowaniem kątów Dolby (środek głośnika 15 cm od ściany – założenie projektowe),
+- wskazówki EBU Tech 3276: głośniki ≥ 1 m od ścian, słuchacz ≥ 1,5 m od ściany bocznej i tylnej. To zalecenie dla studiów.
 
 Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu jest raczej ostrożne.
 
