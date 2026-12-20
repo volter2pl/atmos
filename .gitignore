@@ -1,0 +1,6 @@
+/notes
+node_modules
+dist
+dev-dist
+public/pdfjs
+*.local

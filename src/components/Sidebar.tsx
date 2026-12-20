@@ -1,0 +1,130 @@
+import { Accordion, ActionIcon, Anchor, Button, Group, NumberInput, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { IconHelpCircle, IconRefresh } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
+import { pxPerM, STEPS, useProject, type Step } from '../store'
+import { DesignPanel } from './DesignPanel'
+import { HelpModal } from './HelpModal'
+
+export function Sidebar() {
+  const p = useProject()
+  const [help, { open, close }] = useDisclosure(false)
+  const scale = pxPerM(p)
+  const ready: Record<Step, boolean> = {
+    import: true,
+    height: p.plan !== null,
+    scale: p.plan !== null,
+    tv: scale !== null,
+    design: scale !== null && p.tv !== null && p.listener !== null,
+  }
+  const go = (step: Step) => ready[step] && p.patch({ step })
+
+  const steps: { id: Step; label: string; summary: string; form?: ReactNode }[] = [
+    { id: 'import', label: 'Plan', summary: p.fileName || 'Wczytaj PDF lub obraz', form: p.plan ? <ReplacePlan /> : undefined },
+    { id: 'height', label: 'Wysokość pomieszczenia', summary: p.plan ? `${p.ceiling.toLocaleString('pl')} m` : 'Podaj w metrach', form: <HeightForm next={() => go('scale')} /> },
+    { id: 'scale', label: 'Skala', summary: scale ? `Wzorzec: ${p.rulerCm} cm` : 'Zaznacz znany wymiar', form: <ScaleForm next={() => go('tv')} /> },
+    { id: 'tv', label: 'Telewizor i kierunek patrzenia', summary: p.tv ? 'Wskazane' : 'Wskaż na planie', form: <TvForm next={() => go('design')} /> },
+    { id: 'design', label: 'Układ głośników', summary: 'Wybierz system i dopasuj' },
+  ]
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Title order={3}>Atmos Planer</Title>
+        <Group gap={4}>
+          <Tooltip label="Jak to liczymy"><ActionIcon variant="subtle" aria-label="Jak to liczymy" onClick={open}><IconHelpCircle size={20} /></ActionIcon></Tooltip>
+          {p.plan && (
+            <Tooltip label="Nowy plan">
+              <ActionIcon
+                variant="subtle" color="gray" aria-label="Nowy plan"
+                onClick={() => p.patch({ step: 'import' })}
+              ><IconRefresh size={20} /></ActionIcon>
+            </Tooltip>
+          )}
+        </Group>
+      </Group>
+      <HelpModal opened={help} onClose={close} />
+
+      {p.step === 'design' ? (
+        <>
+          <Text size="sm" c="dimmed">
+            {p.fileName} · sufit {p.ceiling.toLocaleString('pl')} m.{' '}
+            <Anchor component="button" size="sm" onClick={() => go('height')}>Zmień dane pomieszczenia</Anchor>
+          </Text>
+          <DesignPanel />
+        </>
+      ) : (
+        <Accordion value={p.step} onChange={(v) => v && go(v as Step)} variant="separated">
+          {steps.map((s, i) => (
+            <Accordion.Item key={s.id} value={s.id}>
+              <Accordion.Control
+                disabled={!ready[s.id]}
+                icon={<ThemeIcon radius="xl" size="md" variant={STEPS.indexOf(p.step) >= i ? 'filled' : 'light'}>{i + 1}</ThemeIcon>}
+              >
+                <Text size="sm" fw={600}>{s.label}</Text>
+                <Text size="xs" c="dimmed">{s.summary}</Text>
+              </Accordion.Control>
+              {s.form && <Accordion.Panel>{s.form}</Accordion.Panel>}
+            </Accordion.Item>
+          ))}
+        </Accordion>
+      )}
+    </Stack>
+  )
+}
+
+function ReplacePlan() {
+  const { patch, restart } = useProject()
+  return (
+    <Stack gap="xs">
+      <Text size="sm">Wczytanie nowego planu usunie bieżący projekt.</Text>
+      <Group gap="xs">
+        <Button size="xs" color="red" onClick={restart}>Usuń i wczytaj nowy</Button>
+        <Button size="xs" variant="default" onClick={() => patch({ step: 'height' })}>Zostaw obecny</Button>
+      </Group>
+    </Stack>
+  )
+}
+
+function HeightForm({ next }: { next: () => void }) {
+  const { ceiling, ear, patch } = useProject()
+  return (
+    <Stack gap="xs">
+      <NumberInput label="Wysokość pomieszczenia" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={1.8} max={8} value={ceiling}
+        onChange={(v) => typeof v === 'number' && v >= 1.8 && v <= 8 && patch({ ceiling: v })} />
+      <NumberInput label="Wysokość uszu siedzącej osoby" description="Dolby przyjmuje 1,2 m" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={0.6} max={1.6} value={ear}
+        onChange={(v) => typeof v === 'number' && v >= 0.6 && v <= 1.6 && patch({ ear: v })} />
+      <Button onClick={next}>Dalej</Button>
+    </Stack>
+  )
+}
+
+function ScaleForm({ next }: { next: () => void }) {
+  const { ruler, rulerCm, setRuler } = useProject()
+  return (
+    <Stack gap="xs">
+      <Text size="sm">Zaznacz na planie początek i koniec znanego wymiaru. Im dłuższy odcinek, tym dokładniejsza skala.</Text>
+      {ruler && (
+        <NumberInput key={`${ruler.a.x}-${ruler.b.x}-${ruler.a.y}-${ruler.b.y}`} label="Długość tego odcinka" suffix=" cm" decimalSeparator="," min={1} max={10000} autoFocus
+          value={rulerCm ?? ''} onChange={(v) => setRuler(ruler, typeof v === 'number' && v > 0 ? v : null)}
+          onKeyDown={(e) => e.key === 'Enter' && rulerCm && next()} />
+      )}
+      <Button onClick={next} disabled={!ruler || !rulerCm}>Dalej</Button>
+    </Stack>
+  )
+}
+
+function TvForm({ next }: { next: () => void }) {
+  const p = useProject()
+  const scale = pxPerM(p)
+  const dist = p.tv && p.listener && scale ? Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale : null
+  return (
+    <Stack gap="xs">
+      <Text size="sm">Kliknij środek telewizora, potem miejsce, z którego oglądasz. Kolejne kliknięcia zaznaczą od nowa.</Text>
+      <NumberInput label="Przekątna telewizora" description="Tylko do narysowania ekranu na planie" suffix={'″'} min={20} max={200} value={p.tvInches}
+        onChange={(v) => typeof v === 'number' && v >= 20 && p.patch({ tvInches: v })} />
+      {dist && <Text size="sm">Odległość od telewizora: <b>{dist.toLocaleString('pl', { maximumFractionDigits: 2 })} m</b></Text>}
+      <Button onClick={next} disabled={!dist}>Dalej</Button>
+    </Stack>
+  )
+}

@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+import {
+  constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, snapOrtho, toRad,
+  type Placements,
+} from './geometry'
+import { LAYOUTS, getLayout, type Layout } from './layouts'
+import { computeGrid, createEvaluator, speakerReadouts, validContour, type Source } from './model'
+
+const H = heightAboveEars(2.6, 1.2)
+const l512 = getLayout('5.1.2')!
+const l514 = getLayout('5.1.4')!
+const sourcesOf = (layout: Layout, p: Placements, h = H): Source[] =>
+  layout.speakers.map((def) => ({ def, pos: placementToLocal(p[def.id], h) }))
+const bed = (p: Placements, id: string) => {
+  const v = p[id]
+  if (v.kind !== 'bed') throw new Error(id)
+  return v
+}
+
+describe('zakresy kątów z kart Dolby', () => {
+  it('ma wartości z /notes', () => {
+    const range = (l: Layout, id: string) => {
+      const s = l.speakers.find((x) => x.id === id)!
+      return s.kind === 'bed' ? s.azimuth : s.kind === 'top' ? s.elevation : null
+    }
+    for (const l of LAYOUTS) {
+      expect(range(l, 'L')).toMatchObject({ min: 22, max: 30 })
+      expect(range(l, 'Rs')).toMatchObject({ min: 110, max: 120 })
+    }
+    expect(range(l512, 'TML')).toEqual({ min: 65, ideal: 80, max: 100 })
+    expect(range(l514, 'TFL')).toEqual({ min: 30, ideal: 45, max: 55 })
+    expect(range(l514, 'TRL')).toEqual({ min: 125, ideal: 135, max: 150 })
+  })
+})
+
+describe('geometria', () => {
+  it('przelicza plan <-> układ lokalny dla każdego obrotu', () => {
+    for (let k = 0; k < 8; k++) {
+      const h = toRad(45 * k)
+      const p = localToPlan({ fwd: 2, right: -1.5 }, { x: 100, y: 50 }, h, 80)
+      const l = planToLocal(p, { x: 100, y: 50 }, h, 80)
+      expect(l.fwd).toBeCloseTo(2)
+      expect(l.right).toBeCloseTo(-1.5)
+    }
+  })
+  it('patrząc na wschód planu prawa strona jest na dole', () => {
+    const p = localToPlan({ fwd: 0, right: 1 }, { x: 0, y: 0 }, 0, 100)
+    expect(p.x).toBeCloseTo(0)
+    expect(p.y).toBeCloseTo(100)
+  })
+  it('żadne przesunięcie nie wyprowadza głośnika poza kąty ani na drugą stronę', () => {
+    for (const layout of LAYOUTS)
+      for (const def of layout.speakers)
+        for (let f = -5; f <= 5; f += 0.5)
+          for (let r = -5; r <= 5; r += 0.5) {
+            const p = constrain(def, f, r, H)
+            if (p.kind === 'bed' && def.kind === 'bed') {
+              expect(p.azimuth * (def.side || 1)).toBeGreaterThanOrEqual(def.azimuth.min)
+              expect(p.azimuth * (def.side || 1)).toBeLessThanOrEqual(def.azimuth.max)
+              expect(p.distance).toBeGreaterThanOrEqual(0.5)
+            }
+            if (p.kind === 'top' && def.kind === 'top') {
+              expect(p.elevation).toBeGreaterThanOrEqual(def.elevation.min)
+              expect(p.elevation).toBeLessThanOrEqual(def.elevation.max)
+              expect(Math.sign(p.lateral)).toBe(def.side)
+            }
+          }
+  })
+  it('pozycja wewnątrz zakresu pozostaje bez zmian', () => {
+    const def = l514.speakers.find((s) => s.id === 'R')!
+    const l = placementToLocal(constrain(def, 3, 1.5, H), H)
+    expect(l.fwd).toBeCloseTo(3)
+    expect(l.right).toBeCloseTo(1.5)
+  })
+  it('symetria odbija ruch, a bez niej drugi głośnik stoi', () => {
+    const p = defaultPlacements(l514, 3)
+    const on = movePlacement(l514, p, 'L', 2.5, -1.2, H, true)
+    expect(bed(on, 'R').azimuth).toBeCloseTo(-bed(on, 'L').azimuth)
+    expect(bed(on, 'R').distance).toBeCloseTo(bed(on, 'L').distance)
+    expect(movePlacement(l514, p, 'L', 2.5, -1.2, H, false).R).toBe(p.R)
+  })
+  it('symetria trzyma wszystkie głośniki sufitowe w liniach równoległych do osi, bez zmiany ich kątów', () => {
+    const p = defaultPlacements(l514, 3)
+    const on = movePlacement(l514, p, 'TFL', 1.2, -0.9, H, true)
+    const top = (id: string) => placementToLocal(on[id], H)
+    expect(top('TRL').right).toBeCloseTo(-0.9)
+    expect(top('TFR').right).toBeCloseTo(0.9)
+    expect(top('TRR').right).toBeCloseTo(0.9)
+    expect(top('TFR').fwd).toBeCloseTo(1.2)
+    expect(top('TRL').fwd).toBeCloseTo(placementToLocal(p.TRL, H).fwd)
+    expect(movePlacement(l514, p, 'TFL', 1.2, -0.9, H, false).TRL).toBe(p.TRL)
+  })
+  it('przyciąga prawie prostopadłe odcinki', () => {
+    expect(snapOrtho({ x: 0, y: 0 }, { x: 100, y: 2 }, 3)).toEqual({ x: 100, y: 0 })
+    expect(snapOrtho({ x: 0, y: 0 }, { x: 100, y: 20 }, 3)).toEqual({ x: 100, y: 20 })
+  })
+})
+
+describe('model akustyczny', () => {
+  const src = sourcesOf(l514, defaultPlacements(l514, 3))
+
+  it('po kalibracji punkt odsłuchu ma komplet punktów', () => {
+    for (const l of LAYOUTS) {
+      const q = createEvaluator(l, sourcesOf(l, defaultPlacements(l, 3)), true)(0, 0)
+      expect(q.score).toBeCloseTo(1)
+      expect(q.margin).toBeCloseTo(1)
+    }
+  })
+  it('ocena maleje z odsunięciem w bok i jest symetryczna', () => {
+    const e = createEvaluator(l514, src, true)
+    const s = [0, 0.2, 0.4, 0.6, 0.8].map((r) => e(0, r).score)
+    for (let i = 1; i < s.length; i++) expect(s[i]).toBeLessThan(s[i - 1])
+    expect(e(0.1, 0.5).score).toBeCloseTo(e(0.1, -0.5).score)
+  })
+  it('największe opóźnienie w parach L–C i C–R zgadza się z ręcznym rachunkiem', () => {
+    // L/R: ±26°, 3 m; słuchacz 0,5 m w prawo
+    const dL = Math.hypot(3 * Math.cos(toRad(26)), 3 * Math.sin(toRad(26)) + 0.5)
+    const dR = Math.hypot(3 * Math.cos(toRad(26)), 3 * Math.sin(toRad(26)) - 0.5)
+    const dC = Math.hypot(3, 0.5)
+    expect(createEvaluator(l514, src, true)(0, 0.5).frontDelayMs).toBeCloseTo((Math.max(dL - dC, dC - dR) / 343) * 1000, 5)
+  })
+  it('spadek poziomu: 6 dB na podwojenie odległości', () => {
+    const p = { ...defaultPlacements(l512, 4) }
+    p.C = { kind: 'bed', azimuth: 0, distance: 2 }
+    const r = speakerReadouts(sourcesOf(l512, p)).find((x) => x.def.id === 'C')!
+    expect(r.trimDb).toBeCloseTo(-6.02, 1)
+    expect(r.delayMs).toBeCloseTo((2 / 343) * 1000, 2)
+  })
+  it('bez kalibracji nierówne odległości psują punkt odsłuchu', () => {
+    const p = movePlacement(l514, defaultPlacements(l514, 3), 'L', 1.8, -0.9, H, false)
+    expect(createEvaluator(l514, sourcesOf(l514, p), true)(0, 0).score).toBeCloseTo(1)
+    expect(createEvaluator(l514, sourcesOf(l514, p), false)(0, 0).margin).toBeLessThan(0)
+  })
+  it('obszar poprawny dla typowego salonu ma rozmiar zgodny z EBU (promień do ok. 0,8 m)', () => {
+    for (const l of LAYOUTS) {
+      const g = computeGrid(l, sourcesOf(l, defaultPlacements(l, 3)), true)
+      expect(g.validWidth / 2).toBeGreaterThan(0.3)
+      expect(g.validWidth / 2).toBeLessThan(1)
+      expect(validContour(g).length).toBeGreaterThan(10)
+    }
+  })
+  it('przysunięcie surroundów zmniejsza obszar', () => {
+    const p = defaultPlacements(l514, 3)
+    const near: Placements = { ...p, Ls: { kind: 'bed', azimuth: -115, distance: 1 }, Rs: { kind: 'bed', azimuth: 115, distance: 1 } }
+    const area = (x: Placements) => computeGrid(l514, sourcesOf(l514, x), true).validArea
+    expect(area(near)).toBeLessThan(area(p))
+  })
+  it('subwoofer nie wpływa na mapę', () => {
+    const p = defaultPlacements(l514, 3)
+    const e = (x: Placements) => createEvaluator(l514, sourcesOf(l514, x), true)(0.3, 0.3).score
+    expect(e({ ...p, SW: { kind: 'sub', fwd: -2, right: 2 } })).toBe(e(p))
+  })
+})

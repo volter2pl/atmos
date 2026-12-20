@@ -1,0 +1,59 @@
+# Atmos Planer
+
+**Sprawdź, gdzie postawić głośniki Dolby Atmos, zanim zaczniesz wiercić w suficie.**
+
+Wczytaj plan salonu, wskaż telewizor i kanapę, a program rozstawi głośniki zgodnie z kątami Dolby i pokaże, na których miejscach będzie dobrze słychać.
+
+### [▶ Otwórz aplikację](https://volter2pl.github.io/atmos/)
+
+Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza komputera.
+
+![Plan salonu z układem 5.1.4, mapą jakości odsłuchu i miarką od ściany do głośnika](docs/screenshot.png)
+
+## Co potrafi
+
+- **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem.
+- **Pilnuje kątów Dolby.** Głośnika nie da się wysunąć poza zalecany zakres, a podczas przeciągania widać dozwolony obszar.
+- **Pokazuje, gdzie usiąść.** Mapa cieplna zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
+- **Daje wymiary do montażu.** Miarka chwyta środek głośnika i podaje odległość od ściany.
+- **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
+- **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
+
+Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi. Aplikacja jest po polsku i najwygodniej działa na komputerze.
+
+## Jak zacząć
+
+1. Wczytaj plan i podaj wysokość pomieszczenia.
+2. Zaznacz na planie znany wymiar i wpisz jego długość.
+3. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
+4. Wybierz układ i dopasuj głośniki do swojego pokoju.
+
+## Skąd biorą się wyniki
+
+Kąty pochodzą z oficjalnych kart Dolby. Mapa uwzględnia czas dotarcia, poziom i kierunek dźwięku z każdego głośnika, a progi opierają się na wytycznych EBU oraz publikacjach AES i IEEE. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md).
+
+Model nie uwzględnia odbić, mebli ani rezonansów basu i nie wie, gdzie są ściany. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
+
+## Dla programistów
+
+Potrzebujesz Node.js 22.
+
+```sh
+npm install
+npm run dev      # http://localhost:5173/atmos/
+npm test         # testy geometrii, modelu i miarek
+npm run build    # wersja produkcyjna w dist/
+```
+
+Stos: React, TypeScript, Vite, Mantine i Konva.
+
+- `src/acoustics/layouts.ts` – definicje układów; nowy układ to nowy wpis w tym pliku
+- `src/acoustics/geometry.ts` – pozycje, blokada kątów i symetria
+- `src/acoustics/model.ts` – ocena jakości odsłuchu
+- `src/components/` – interfejs
+
+Push do `main` uruchamia testy i publikuje aplikację na GitHub Pages. W nowym repozytorium ustaw raz **Settings → Pages → Source: GitHub Actions**.
+
+---
+
+Projekt niezależny, niepowiązany z Dolby Laboratories. Dolby i Dolby Atmos są znakami towarowymi Dolby Laboratories.

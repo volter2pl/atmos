@@ -1,0 +1,389 @@
+import { ActionIcon, Group, Paper, Stack, Text } from '@mantine/core'
+import { useElementSize } from '@mantine/hooks'
+import { IconMaximize, IconMinus, IconPlus } from '@tabler/icons-react'
+import type Konva from 'konva'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
+import {
+  constrain, heightAboveEars, localToPlan, placementToLocal, planToLocal, snapOrtho, toDeg, toRad, type Point,
+} from '../acoustics/geometry'
+import { getLayout, type SpeakerDef } from '../acoustics/layouts'
+import { computeGrid, createEvaluator, validContour, type Quality } from '../acoustics/model'
+import { paintGrid, RAMP_CSS } from '../heatmap'
+import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor } from '../measures'
+import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, useProject } from '../store'
+
+const INK = '#1a1a19'
+const ACCENT = '#184f95'
+const TOOL = '#c2410c'
+const MEASURE = '#6d28d9'
+/** Zasięg chwytania środka głośnika [px ekranu] */
+const SNAP_PX = 22
+const cm = (m: number) => `${Math.round(m * 100)} cm`
+
+export function PlanCanvas() {
+  const p = useProject()
+  const { ref, width, height } = useElementSize()
+  const stageRef = useRef<Konva.Stage>(null)
+  const [view, setView] = useState({ scale: 1, x: 0, y: 0 })
+  const [img, setImg] = useState<ImageBitmap | null>(null)
+  const [pending, setPending] = useState<Point | null>(null)
+  const [cursor, setCursor] = useState<Point | null>(null)
+  const [measureStart, setMeasureStart] = useState<Anchor | null>(null)
+  const [active, setActive] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const plan = p.plan!
+  const scale = pxPerMOf(p)
+  const heading = systemHeading(p)
+  const layout = p.layoutId ? getLayout(p.layoutId) : undefined
+  const h = heightAboveEars(p.ceiling, p.ear)
+
+  useEffect(() => {
+    let live = true
+    void createImageBitmap(plan.blob).then((b) => live && setImg(b))
+    return () => { live = false }
+  }, [plan.blob])
+  useEffect(() => setPending(null), [p.step])
+  useEffect(() => {
+    if (!p.measuring) return setMeasureStart(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (measureStart) setMeasureStart(null)
+      else p.patch({ measuring: false })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [p.measuring, p.patch, measureStart])
+
+  const fit = useCallback(() => {
+    if (!width || !height) return
+    const s = Math.min(width / plan.width, height / plan.height) * 0.96
+    setView({ scale: s, x: (width - plan.width * s) / 2, y: (height - plan.height * s) / 2 })
+  }, [width, height, plan.width, plan.height])
+  useEffect(fit, [fit])
+
+  const zoomAt = (cx: number, cy: number, factor: number) =>
+    setView((v) => {
+      const s = Math.min(8, Math.max(0.05, v.scale * factor))
+      return { scale: s, x: cx - ((cx - v.x) * s) / v.scale, y: cy - ((cy - v.y) * s) / v.scale }
+    })
+
+  const pointer = (): Point | null => stageRef.current?.getRelativePointerPosition() ?? null
+  const drawing = p.step === 'scale' || p.step === 'tv'
+  const design = p.step === 'design' && layout && p.listener && scale
+  const measuring = Boolean(design) && p.measuring
+  const u = 1 / view.scale // 1 px ekranu w jednostkach planu
+  const spk = design ? speakerPoints(p) : {}
+  const snapTo = (from: Point, to: Point) => snapOrtho(from, to, p.step === 'scale' ? 3 : 7)
+
+  const onClick = () => {
+    const pt = pointer()
+    if (!pt) return
+    if (measuring) {
+      const anchor = pickAnchor(pt, spk, SNAP_PX * u)
+      if (!measureStart) return setMeasureStart(anchor)
+      const r = resolveMeasure(createMeasure(0, measureStart, anchor, spk), spk)
+      if (!r || Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < 5) return
+      p.addMeasure(measureStart, anchor)
+      return setMeasureStart(null)
+    }
+    if (!drawing) return
+    if (!pending) return setPending(pt)
+    const end = snapTo(pending, pt)
+    if (Math.hypot(end.x - pending.x, end.y - pending.y) < 5) return
+    if (p.step === 'scale') p.setRuler({ a: pending, b: end }, null)
+    else p.setView(pending, end)
+    setPending(null)
+  }
+
+  // --- Mapa jakości ---
+  const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
+  const grid = useMemo(
+    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated) : null),
+    [layout, sources, p.calibrated],
+  )
+  const raster = useMemo(() => (grid && p.view !== 'none' ? paintGrid(grid, p.view) : null), [grid, p.view])
+  const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
+  const evaluate = useMemo(
+    () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated) : null),
+    [layout, sources, p.calibrated],
+  )
+
+  let probe: Quality | null = null
+  if (design && !measuring && cursor && !dragging && !active && evaluate && grid && p.view !== 'none') {
+    const l = planToLocal(cursor, p.listener!, heading, scale)
+    const j = Math.round((l.fwd - grid.fwd0) / grid.step)
+    const i = Math.round((l.right - grid.right0) / grid.step)
+    if (i >= 0 && j >= 0 && i < grid.cols && j < grid.rows && grid.inside[j * grid.cols + i]) probe = evaluate(l.fwd, l.right)
+  }
+
+  const activeDef = layout?.speakers.find((s) => s.id === active)
+  const hoverAnchor = measuring && cursor ? pickAnchor(cursor, spk, SNAP_PX * u) : null
+  const snapped = hoverAnchor && 'speaker' in hoverAnchor ? spk[hoverAnchor.speaker] : null
+  const measurePreview = measureStart && hoverAnchor
+    ? resolveMeasure(createMeasure(0, measureStart, hoverAnchor, spk), spk) : null
+  const startPoint = measureStart && resolveMeasure({ id: 0, a: measureStart, b: measureStart, axis: null }, spk)?.a
+  const preview = pending && cursor ? snapTo(pending, cursor) : null
+
+  return (
+    <div ref={ref} style={{ position: 'absolute', inset: 0, cursor: drawing || measuring ? 'crosshair' : 'grab' }}>
+      {measuring && <Hint>{measureStart ? 'Kliknij koniec miarki. Esc anuluje' : 'Kliknij ścianę lub głośnik, od którego mierzysz. Esc kończy'}</Hint>}
+      {drawing && <Hint>{hintFor(p.step, pending !== null)}</Hint>}
+      {width > 0 && height > 0 && (
+        <Stage
+          ref={stageRef} width={width} height={height} scaleX={view.scale} scaleY={view.scale} x={view.x} y={view.y} draggable
+          onDragMove={(e) => { if (e.target === e.target.getStage()) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() })) }}
+          onWheel={(e) => {
+            e.evt.preventDefault()
+            const c = stageRef.current!.getPointerPosition()!
+            zoomAt(c.x, c.y, Math.exp(-e.evt.deltaY * 0.0012))
+          }}
+          onClick={onClick} onTap={onClick}
+          onMouseMove={() => setCursor(pointer())} onMouseLeave={() => setCursor(null)}
+        >
+          <Layer>
+            <Shape
+              listening={false}
+              sceneFunc={(ctx) => {
+                const c = (ctx as unknown as { _context: CanvasRenderingContext2D })._context
+                c.imageSmoothingEnabled = true
+                c.imageSmoothingQuality = 'high'
+                c.fillStyle = '#fff'
+                c.fillRect(0, 0, plan.width, plan.height)
+                if (img) c.drawImage(img, 0, 0)
+                if (!design || !grid || !raster) return
+                c.save()
+                c.translate(p.listener!.x, p.listener!.y)
+                c.rotate(heading)
+                c.scale(scale, scale) // oś x = fwd, oś y = right, jednostka = metr
+                c.globalCompositeOperation = 'multiply' // rysunek planu zostaje czytelny
+                const half = grid.step / 2
+                // raster ma kolumny wzdłuż right, wiersze wzdłuż fwd – zamiana osi
+                c.transform(0, 1, 1, 0, 0, 0)
+                c.drawImage(raster, grid.right0 - half, grid.fwd0 - half, grid.cols * grid.step, grid.rows * grid.step)
+                c.transform(0, 1, 1, 0, 0, 0)
+                c.globalCompositeOperation = 'source-over'
+                c.beginPath()
+                for (const [f1, r1, f2, r2] of contour) { c.moveTo(f1, r1); c.lineTo(f2, r2) }
+                c.strokeStyle = ACCENT
+                c.lineWidth = (2 * u) / scale
+                c.stroke()
+                c.restore()
+              }}
+            />
+          </Layer>
+          <Layer>
+            {p.ruler && (p.step === 'scale') && <Ruler a={p.ruler.a} b={p.ruler.b} u={u} label={p.rulerCm ? `${p.rulerCm} cm` : '?'} />}
+            {p.step === 'scale' && pending && preview && <Ruler a={pending} b={preview} u={u} />}
+            {p.step === 'tv' && pending && (
+              <>
+                <Circle {...pending} radius={6 * u} fill={TOOL} />
+                {preview && <Arrow points={[preview.x, preview.y, pending.x, pending.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />}
+              </>
+            )}
+            {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'design') && (
+              <Tv at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} />
+            )}
+            {p.step === 'tv' && p.tv && p.listener && !pending && (
+              <>
+                <Arrow points={[p.listener.x, p.listener.y, p.tv.x, p.tv.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />
+                <Circle {...p.listener} radius={7 * u} fill="#fff" stroke={TOOL} strokeWidth={2.5 * u} />
+              </>
+            )}
+            {design && (
+              <KGroup>
+                {activeDef && <Zone def={activeDef} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
+                {sources.filter((s) => s.def.kind === 'bed').map((s) => {
+                  const q = localToPlan(s.pos, p.listener!, heading, scale)
+                  return <Line key={s.def.id} points={[p.listener!.x, p.listener!.y, q.x, q.y]} stroke={INK} opacity={0.45} strokeWidth={u} dash={[5 * u, 4 * u]} listening={false} />
+                })}
+                <Listener
+                  at={p.listener!} heading={heading} u={u} locked={measuring}
+                  onMove={(pt) => p.patch({ listener: pt })}
+                  onActive={(on) => setDragging(on)}
+                />
+                {sources.map((s) => {
+                  const pos = localToPlan(s.pos, p.listener!, heading, scale)
+                  return (
+                    <SpeakerMark
+                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring}
+                      toCenter={Math.atan2(p.listener!.y - pos.y, p.listener!.x - pos.x)}
+                      onHover={(on) => { if (!dragging) setActive(on ? s.def.id : null) }}
+                      onDrag={(on) => { setDragging(on); setActive(on ? s.def.id : null) }}
+                      onMove={(pt) => {
+                        const l = planToLocal(pt, p.listener!, heading, scale)
+                        p.moveSpeaker(s.def.id, l.fwd, l.right)
+                        // Zwracamy pozycję po ograniczeniu kątami – znacznik nie wyjdzie poza zakres.
+                        return localToPlan(placementToLocal(constrain(s.def, l.fwd, l.right, h), h), p.listener!, heading, scale)
+                      }}
+                    />
+                  )
+                })}
+                {p.showMeasures && p.measures.map((m) => {
+                  const r = resolveMeasure(m, spk)
+                  return r && <Ruler key={m.id} {...r} u={u} color={MEASURE} bold={p.hoverMeasure === m.id} label={`${m.id}:  ${cm(lengthM(r, scale))}`} />
+                })}
+                {measuring && startPoint && <Circle {...startPoint} radius={5 * u} fill={MEASURE} listening={false} />}
+                {measurePreview && <Ruler {...measurePreview} u={u} color={MEASURE} label={cm(lengthM(measurePreview, scale))} />}
+                {snapped && <Circle {...snapped} radius={22 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
+              </KGroup>
+            )}
+          </Layer>
+        </Stage>
+      )}
+      {probe && cursor && <Probe q={probe} x={cursor.x * view.scale + view.x} y={cursor.y * view.scale + view.y} w={width} h={height} />}
+      {design && p.view !== 'none' && <Legend heat={p.view === 'heat'} />}
+      <ActionIcon.Group className="zoom">
+        <ActionIcon variant="default" size="lg" aria-label="Pomniejsz" onClick={() => zoomAt(width / 2, height / 2, 1 / 1.3)}><IconMinus size={18} /></ActionIcon>
+        <ActionIcon variant="default" size="lg" aria-label="Dopasuj do okna" onClick={fit}><IconMaximize size={18} /></ActionIcon>
+        <ActionIcon variant="default" size="lg" aria-label="Powiększ" onClick={() => zoomAt(width / 2, height / 2, 1.3)}><IconPlus size={18} /></ActionIcon>
+      </ActionIcon.Group>
+    </div>
+  )
+}
+
+const hintFor = (step: string, started: boolean) =>
+  step === 'scale'
+    ? started ? 'Kliknij koniec wymiaru' : 'Kliknij początek znanego wymiaru na planie'
+    : started ? 'Kliknij miejsce, z którego oglądasz – strzałka wskaże telewizor' : 'Kliknij środek telewizora'
+
+const Hint = ({ children }: { children: React.ReactNode }) => (
+  <Paper className="hint" shadow="sm" withBorder><Text size="sm" fw={600}>{children}</Text></Paper>
+)
+
+function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: number; label?: string; color?: string; bold?: boolean }) {
+  const w = (bold ? 4 : 2) * u
+  const ang = toDeg(Math.atan2(b.y - a.y, b.x - a.x))
+  const tick = (pt: Point) => <Line x={pt.x} y={pt.y} rotation={ang} points={[0, -9 * u, 0, 9 * u]} stroke={color} strokeWidth={w} />
+  return (
+    <KGroup listening={false}>
+      <Line points={[a.x, a.y, b.x, b.y]} stroke={color} strokeWidth={w} />
+      {tick(a)}{tick(b)}
+      {label && (
+        <Label x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 8 * u}>
+          <Tag fill={color} cornerRadius={4 * u} pointerDirection="down" pointerWidth={8 * u} pointerHeight={5 * u} />
+          <KText text={label} fontSize={13 * u} padding={5 * u} fill="#fff" fontStyle="bold" />
+        </Label>
+      )}
+    </KGroup>
+  )
+}
+
+function Tv({ at, heading, inches, pxPerM, u }: { at: Point; heading: number; inches: number; pxPerM: number | null; u: number }) {
+  const w = pxPerM ? inches * 0.0254 * (16 / Math.hypot(16, 9)) * pxPerM : 60 * u
+  const t = 6 * u
+  return (
+    <KGroup x={at.x} y={at.y} rotation={toDeg(heading)} listening={false}>
+      <Rect x={-t / 2} y={-w / 2} width={t} height={w} fill={INK} cornerRadius={2 * u} />
+      <KText text="TV" x={9 * u} y={-6 * u} fontSize={12 * u} fontStyle="bold" fill={INK} />
+    </KGroup>
+  )
+}
+
+/** Dozwolony obszar wskazanego głośnika. */
+function Zone({ def, origin, heading, scale, h, u }: { def: SpeakerDef; origin: Point; heading: number; scale: number; h: number; u: number }) {
+  const style = { fill: 'rgba(194,65,12,0.12)', stroke: TOOL, strokeWidth: 1.2 * u, dash: [6 * u, 4 * u], listening: false, closed: true }
+  const LEN = 6 // m, tylko do rysowania
+  let pts: { fwd: number; right: number }[]
+  if (def.kind === 'bed') {
+    const side = def.side || 1
+    const arc = Array.from({ length: 9 }, (_, k) => toRad(side * (def.azimuth.min + ((def.azimuth.max - def.azimuth.min) * k) / 8)))
+    pts = [{ fwd: 0, right: 0 }, ...arc.map((a) => ({ fwd: LEN * Math.cos(a), right: LEN * Math.sin(a) }))]
+  } else if (def.kind === 'top') {
+    const near = h / Math.tan(toRad(def.elevation.min))
+    const far = h / Math.tan(toRad(def.elevation.max))
+    const [a, b] = [0.2 * def.side, 4 * def.side]
+    pts = [{ fwd: near, right: a }, { fwd: near, right: b }, { fwd: far, right: b }, { fwd: far, right: a }]
+  } else return null
+  return <Line {...style} points={pts.flatMap((l) => { const q = localToPlan(l, origin, heading, scale); return [q.x, q.y] })} />
+}
+
+function Listener({ at, heading, u, locked, onMove, onActive }: {
+  locked: boolean; at: Point; heading: number; u: number; onMove: (p: Point) => void; onActive: (on: boolean) => void
+}) {
+  return (
+    <KGroup
+      name="listener" x={at.x} y={at.y} draggable={!locked}
+      onMouseEnter={(e) => setCursorStyle(e, locked ? '' : 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
+      onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
+    >
+      <Circle radius={22 * u} fill="transparent" />
+      <Arrow rotation={toDeg(heading)} points={[12 * u, 0, 36 * u, 0]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={9 * u} pointerWidth={9 * u} />
+      <Circle radius={12 * u} fill="#fff" stroke={TOOL} strokeWidth={3 * u} />
+      <Circle radius={4 * u} fill={TOOL} />
+    </KGroup>
+  )
+}
+
+function SpeakerMark({ def, at, u, active, locked, toCenter, onHover, onDrag, onMove }: {
+  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; toCenter: number
+  onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
+}) {
+  const size = 30 * u
+  const stroke = active ? TOOL : INK
+  return (
+    <KGroup
+      name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked}
+      onMouseEnter={(e) => { if (locked) return; setCursorStyle(e, 'move'); onHover(true) }}
+      onMouseLeave={(e) => { setCursorStyle(e, ''); onHover(false) }}
+      onDragStart={() => onDrag(true)} onDragEnd={() => onDrag(false)}
+      onDragMove={(e) => { e.cancelBubble = true; e.target.position(onMove({ x: e.target.x(), y: e.target.y() })) }}
+    >
+      {def.kind === 'top' ? (
+        <>
+          <Rect x={-size / 2} y={-size / 2} width={size} height={size} fill="#fff" stroke={stroke} strokeWidth={1.5 * u} dash={[4 * u, 3 * u]} cornerRadius={3 * u} />
+          <Circle radius={12.5 * u} stroke={stroke} strokeWidth={1.5 * u} />
+        </>
+      ) : def.kind === 'bed' ? (
+        <Rect rotation={toDeg(toCenter)} offsetX={size / 2} offsetY={size / 2} width={size} height={size} fill={stroke} cornerRadius={4 * u} />
+      ) : (
+        <Circle radius={size / 2} fill="#fff" stroke={stroke} strokeWidth={3 * u} />
+      )}
+      <KText
+        text={def.label} width={40 * u} height={size} x={-20 * u} y={-size / 2} align="center" verticalAlign="middle"
+        fontSize={(def.kind === 'top' ? 10 : 13) * u} fontStyle="bold" fill={def.kind === 'bed' ? '#fff' : INK}
+      />
+    </KGroup>
+  )
+}
+
+const setCursorStyle = (e: Konva.KonvaEventObject<MouseEvent>, c: string) => {
+  const el = e.target.getStage()?.container()
+  if (el) el.style.cursor = c
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`
+
+function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number; h: number }) {
+  const rows: [string, string][] = [
+    ['Obraz przedni', pct(q.front)], ['Poziomy', pct(q.level)], ['Kąty', pct(q.angle)], ['Otoczenie i sufit', pct(q.ambient)],
+  ]
+  return (
+    <Paper className="tip" shadow="md" withBorder style={{ left: x + 230 > w ? x - 226 : x + 16, top: Math.min(y + 16, h - 160) }}>
+      <Text size="sm" fw={700}>Jakość {pct(q.score)}</Text>
+      <Text size="xs" c="dimmed" mb={4}>{q.margin > 0 ? 'W obszarze poprawnym' : 'Poza obszarem poprawnym'}</Text>
+      {rows.map(([k, v]) => (
+        <Group key={k} justify="space-between"><Text size="xs">{k}</Text><Text size="xs" className="num">{v}</Text></Group>
+      ))}
+    </Paper>
+  )
+}
+
+const Legend = ({ heat }: { heat: boolean }) => (
+  <Paper className="legend" withBorder shadow="xs">
+    <Stack gap={4}>
+      {heat && (
+        <>
+          <Text size="xs" fw={600}>Jakość odsłuchu</Text>
+          <div className="ramp" style={{ background: RAMP_CSS }} />
+          <Group justify="space-between"><Text size="xs">0%</Text><Text size="xs">50%</Text><Text size="xs">100%</Text></Group>
+        </>
+      )}
+      <Group gap={8} wrap="nowrap">
+        <div style={{ width: 22, borderTop: `3px solid ${ACCENT}`, flex: 'none' }} />
+        <Text size="xs">Granica obszaru poprawnego odsłuchu</Text>
+      </Group>
+    </Stack>
+  </Paper>
+)
