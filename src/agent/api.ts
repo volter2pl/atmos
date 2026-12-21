@@ -1,5 +1,6 @@
 import { heightAboveEars, localToPlan, placementToLocal, planToLocal, toDeg, toRad, type Point } from '../acoustics/geometry'
-import { getLayout, LAYOUTS, type SpeakerDef } from '../acoustics/layouts'
+import { AREAS, coverageOf, hasCenter, rp22Text } from '../acoustics/coverage'
+import { getLayout, LAYOUTS, type Layout, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
@@ -23,7 +24,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.3.0'
+export const API_VERSION = '2.4.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -111,7 +112,18 @@ const partOut = (id: PartId, part: Part) => ({
   ...(part.loudest ? { loudest: part.loudest.id } : {}),
   ...(part.speaker ? { speaker: part.speaker.id } : {}),
   ...(part.issue ? { issue: part.issue } : {}),
+  ...(part.phantom ? { phantom: true } : {}),
+  ...(part.collapsed ? { collapsed: true } : {}),
 })
+/** Co daje sam system: do porównywania układów między sobą (oceny miejsc tego nie mówią). */
+const systemOut = (layout: Layout) => {
+  const c = coverageOf(layout)
+  return {
+    category: c.category,
+    coverage: Object.fromEntries(AREAS.map((id) => [id, c.areas[id]])),
+    speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
+  }
+}
 const qualityOut = (q: Quality) => ({
   level: q.level,
   rating: LEVEL_NAME[q.level],
@@ -126,7 +138,9 @@ const qualityOut = (q: Quality) => ({
 const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
   'off-tv': (w: { deg: number }) =>
     `Telewizor jest ${r(w.deg, 0)}° w bok od osi układu. To zwykle znak, że nie wisi na wprost miejsca albo układ obrócono. ` +
-    "Czy głos słychać przy obrazie, mówi część oceny dialog; poprawia ją przesunięcie C przed ekran: atmos.speakers.move('C', atmos.state().tv.at). " +
+    'Czy głos słychać przy obrazie, mówi część oceny dialog; ' +
+    (hasCenter(needLayout(S())) ? "poprawia ją przesunięcie C przed ekran: atmos.speakers.move('C', atmos.state().tv.at). "
+      : 'ten układ nie ma głośnika centralnego, więc poprawia ją telewizor na osi układu (tv.move, listener.move) albo układ z C. ') +
     'Oś obróconego układu wraca do ścian przez atmos.layout.alignToRoom().',
   'center-off-axis': (w: { deg: number }) =>
     `Głośnik centralny stoi ${r(w.deg, 0)}° od osi układu (Dolby: 0°). Przed ekranem trzyma dialogi przy obrazie, ale przejścia dźwięku między L, C i R są nierówne, a obszar najdokładniejszego obrazu (sweetSpot) nie obejmuje głównego miejsca.`,
@@ -203,6 +217,7 @@ function evaluation(p: Project) {
     seats,
     sweetSpot: { width: r(d.grid.validWidth, 2), depth: r(d.grid.validDepth, 2), area: r(d.grid.validArea, 2) },
     warnings: d.warnings.map(warningOut),
+    system: systemOut(d.layout),
   }
 }
 
@@ -624,8 +639,8 @@ export function createApi(env: Env) {
 
   // --- układ i głośniki ---
   section = 'układ i głośniki'
-  def('layouts', '()', 'Dostępne układy z głośnikami i zakresami kątów Dolby.', () => LAYOUTS.map((l) => ({
-    id: l.id, name: l.name, description: l.description,
+  def('layouts', '()', 'Dostępne układy z głośnikami, zakresami kątów Dolby i tym, co daje sam system (system).', () => LAYOUTS.map((l) => ({
+    id: l.id, name: l.name, description: l.description, system: systemOut(l),
     speakers: l.speakers.map((s) => ({
       id: s.id, name: s.name, kind: s.kind, side: s.side,
       ...(s.kind === 'bed' ? { azimuth: s.azimuth } : s.kind === 'top' ? { elevation: s.elevation } : s.kind === 'reflected' ? { host: s.host } : {}),
@@ -641,10 +656,11 @@ export function createApi(env: Env) {
       return withoutTrace(() => {
         S().selectLayout(layout.id)
         const e = evaluation(S())
-        return { layout: layout.id, name: layout.name, summary: e.summary, sweetSpot: e.sweetSpot, warnings: e.warnings }
+        return { layout: layout.id, name: layout.name, summary: e.summary, sweetSpot: e.sweetSpot, warnings: e.warnings, system: e.system }
       })
     })
-  }, 'Ustawienie zalecane = kąty idealne, równe odległości (jak do telewizora), dosunięte do ścian. Ręczne poprawki mogą dać wynik lepszy niż tu.')
+  }, 'summary mówi, jak dobrze każdy układ gra W SWOJEJ skali: 4 w układzie 2.1 i 4 w 5.1.4 to nie to samo. Układy między sobą porównuj polem system (coverage: front, around, above, grade 0–2; rp22Level), a dopiero podobne przez summary. ' +
+    'Ustawienie zalecane = kąty idealne, równe odległości (jak do telewizora), dosunięte do ścian. Ręczne poprawki mogą dać wynik lepszy niż tu.')
   def('layout.select', '(id)', 'Wybiera układ i ustawia głośniki w pozycji zalecanej (dosuniętej do ścian).', change((id: string) => {
     const p = S()
     needListener(p)

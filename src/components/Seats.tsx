@@ -6,19 +6,20 @@ import { SHIFT_NOTICE_MS, type Level, type Part, type PartId, type Quality, type
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, PARTS, reason } from '../acoustics/seats'
 import type { Segment } from '../acoustics/walls'
 import { seatResults, type SeatResult } from '../analysis'
-import { LEVEL_COLOR } from '../heatmap'
 import { MAX_PEOPLE, useProject } from '../store'
 import { Section } from './Section'
+import { useLevelColors } from './useLevelColors'
 
 /** Cztery słupki jak zasięg: tyle zapalonych, ile wynosi poziom, w kolorze tego poziomu z mapy. */
-export const LevelMeter = ({ level, size = 'sm' }: { level: Level | null; size?: 'sm' | 'lg' }) => (
-  <span className="meter" data-size={size} role="img" aria-label={level ? LEVEL_NAME[level] : 'Bez oceny'}>
+export function LevelMeter({ level, size = 'sm' }: { level: Level | null; size?: 'sm' | 'lg' }) {
+  const colors = useLevelColors()
+  return <span className="meter" data-size={size} role="img" aria-label={level ? LEVEL_NAME[level] : 'Bez oceny'}>
     {([1, 2, 3, 4] as const).map((k) => (
       <span key={k} className="meter-bar" data-on={level !== null && k <= level ? '' : undefined}
-        style={level !== null && k <= level ? { background: LEVEL_COLOR[level] } : undefined} />
+        style={level !== null && k <= level ? { background: colors[level] } : undefined} />
     ))}
   </span>
-)
+}
 
 const partValue = (id: PartId, part: Part) =>
   `${part.value.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${id === 'dialog' ? '°' : ' dB'}`
@@ -48,6 +49,7 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
   )
   const main = rows.find((r) => r.id === 0)
   const others = rows.filter((r) => r.id !== 0)
+  const system = layout.name.split(' – ')[0]
   const toggle = (id: number) => setOpen(open === id ? null : id)
 
   return (
@@ -58,7 +60,7 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
           onChange={(e) => p.patch({ showPeople: e.currentTarget.checked })} />
       )}
     >
-      {main && <MainSeat seat={main} open={open === 0} onToggle={() => toggle(0)} />}
+      {main && <MainSeat seat={main} system={system} open={open === 0} onToggle={() => toggle(0)} />}
       {others.length > 0 && (
         <div className="seat-list">
           {others.map((s) => <SeatRow key={s.id} seat={s} open={open === s.id} onToggle={() => toggle(s.id)} />)}
@@ -70,20 +72,20 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
       >Dodaj osobę</Button>
       <Text size="xs" c="dimmed" mt={6}>
         {p.people.length > 0 ? 'Przeciągnij osobę na planie tam, gdzie siedzi. ' : 'Dodaj domowników, aby sprawdzić ich miejsca. '}
-        Liczymy tylko geometrię, bez basu i odbić.
+        Liczymy tylko geometrię, bez basu i odbić. „Bardzo dobrze” znaczy: tak dobrze, jak potrafi {system}, a nie tak samo jak w większym systemie.
       </Text>
     </Section>
   )
 }
 
-function MainSeat({ seat, open, onToggle }: { seat: SeatResult; open: boolean; onToggle: () => void }) {
+function MainSeat({ seat, system, open, onToggle }: { seat: SeatResult; system: string; open: boolean; onToggle: () => void }) {
   const { q, hint, blocked } = seat
   return (
     <div className="seat-hero">
       <div className="seat-hero-top">
         <LevelMeter level={blocked ? null : q.level} size="lg" />
         <div>
-          <div className="seat-hero-name">Główne miejsce</div>
+          <div className="seat-hero-name">Główne miejsce, na skali {system}</div>
           <div className="seat-hero-level">{blocked ? 'Za ścianą' : LEVEL_NAME[q.level]}</div>
         </div>
       </div>

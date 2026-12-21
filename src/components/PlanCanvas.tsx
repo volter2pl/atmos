@@ -7,7 +7,7 @@ import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage,
 import {
   heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapOrtho, toDeg, toRad, type Placements, type Point,
 } from '../acoustics/geometry'
-import { getLayout, type SpeakerDef } from '../acoustics/layouts'
+import { getLayout, type SpeakerDef, type Layout } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
 import { ENABLED, reflectionAt } from '../acoustics/reflection'
 import {
@@ -16,7 +16,9 @@ import {
 import { tvWallDistances } from '../analysis'
 import { furnitureGaps, sideLine } from '../furniture'
 import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
-import { LEVEL_COLOR, LEVEL_INK, paintGrid } from '../heatmap'
+import { LEVEL_INK, paintGrid } from '../heatmap'
+import { CATEGORY_NAME, coverageOf } from '../acoustics/coverage'
+import { useLevelColors } from './useLevelColors'
 import { asOneStep } from '../history'
 import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor, type Measure, type WallLine } from '../measures'
 import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, tvLocal, useProject, visibleFrom, wallSegments } from '../store'
@@ -229,7 +231,8 @@ export function PlanCanvas() {
     () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments), tv) : null),
     [layout, sources, p.calibrated, segments, tv],
   )
-  const raster = useMemo(() => (grid ? paintGrid(grid) : null), [grid])
+  const colors = useLevelColors()
+  const raster = useMemo(() => (grid ? paintGrid(grid, colors) : null), [grid, colors])
   const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
   const evaluate = useMemo(
     () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated, tv) : null),
@@ -499,7 +502,7 @@ export function PlanCanvas() {
         </Stage>
       )}
       {probe && cursor && <Probe q={probe} {...toScreen(cursor)} w={width} h={height} />}
-      {design && <Legend />}
+      {design && <Legend layout={layout} />}
       <div className="zoom">
         <ActionIcon.Group>
           <Tooltip label="Obróć widok planu w lewo. Zestaw i oceny się nie zmieniają.">
@@ -697,6 +700,7 @@ function PersonMark({ person, level, u, rot, locked, onMove, onActive }: {
   person: Person; level: Level | null; u: number; rot: number; locked: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
 }) {
   const name = personName(person)
+  const colors = useLevelColors()
   return (
     <KGroup
       name={`person-${person.id}`} {...person.at} draggable={!locked}
@@ -705,7 +709,7 @@ function PersonMark({ person, level, u, rot, locked, onMove, onActive }: {
       onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
     >
       <Circle radius={22 * u} fill="transparent" />
-      <Circle radius={13 * u} fill={level ? LEVEL_COLOR[level] : '#fff'} stroke={TOOL} strokeWidth={2.5 * u} />
+      <Circle radius={13 * u} fill={level ? colors[level] : '#fff'} stroke={TOOL} strokeWidth={2.5 * u} />
       <KText
         text={person.name.trim() ? [...name][0].toUpperCase() : String(person.id)} width={26 * u} height={26 * u} offsetX={13 * u} offsetY={13 * u} rotation={-rot}
         align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={level ? LEVEL_INK[level] : INK}
@@ -774,13 +778,15 @@ function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number;
   )
 }
 
-const Legend = () => (
-  <Paper className="legend" withBorder shadow="xs">
+function Legend({ layout }: { layout: Layout }) {
+  const colors = useLevelColors()
+  return <Paper className="legend" withBorder shadow="xs">
     <Stack gap={4}>
-      <Text size="xs" fw={600}>Jak tu słychać</Text>
+      <Text size="xs" fw={600}>Jak tu słychać w {layout.name.split(' – ')[0]}</Text>
+      <Text size="xs" c="dimmed">Skala dla systemów: {CATEGORY_NAME[coverageOf(layout).category]}</Text>
       {([4, 3, 2, 1] as const).map((l) => (
         <Group key={l} gap={8} wrap="nowrap">
-          <div className="swatch" style={{ background: LEVEL_COLOR[l] }} />
+          <div className="swatch" style={{ background: colors[l] }} />
           <Text size="xs">{LEVEL_NAME[l]}</Text>
         </Group>
       ))}
@@ -790,4 +796,4 @@ const Legend = () => (
       </Group>
     </Stack>
   </Paper>
-)
+}

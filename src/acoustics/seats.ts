@@ -1,4 +1,5 @@
 import type { Point } from './geometry'
+import { hasCenter } from './coverage'
 import type { Layout } from './layouts'
 import { createEvaluator, SHIFT_NOTICE_MS, type Level, type PartId, type Quality, type Source } from './model'
 import { ceilingOf, ENABLED, imageSource } from './reflection'
@@ -38,6 +39,10 @@ export function reason(q: Quality): string {
   }
   const id = weakestPart(q)
   const part = q.parts[id]!
+  if (id === 'dialog' && part.phantom) {
+    if (part.collapsed) return `Bez głośnika centralnego głos słychać tu tylko z głośnika ${part.speaker!.label}, ${num(part.value, 0)}° obok obrazu.`
+    return `Bez głośnika centralnego głos powstaje między L i R. Tu słychać go ${num(part.value, 0)}° obok obrazu${part.speaker ? `, bliżej głośnika ${part.speaker.label}` : ''}.`
+  }
   if (id === 'dialog') return `Głos z głośnika centralnego słychać ${num(part.value, 0)}° obok obrazu.`
   if (id === 'reflection') {
     const who = part.speaker!.name
@@ -69,6 +74,17 @@ export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.
   if (!calibrated && createEvaluator(layout, sources, true, tv)(fwd, right).level > q.level) return 'Skalibruj amplituner w głównym miejscu.'
 
   const weak = weakestPart(q)
+  const far = Math.hypot(fwd, right)
+  const closer = () => {
+    for (let cm = 5; cm < far * 100; cm += 5) {
+      const k = 1 - cm / 100 / far
+      if (evaluate(fwd * k, right * k).level > q.level) return `Przesuń to miejsce o ${cm} cm w stronę głównego.`
+    }
+    return null
+  }
+  if (weak === 'dialog' && !hasCenter(layout)) {
+    return `${closer() ?? 'Ustaw telewizor i miejsce na osi zestawu, w połowie drogi między L i R.'} Głośnik centralny przy telewizorze utrzymałby głos przy ekranie także tutaj.`
+  }
   if (weak === 'dialog') return 'Ustaw głośnik centralny przy telewizorze.'
   if (weak === 'reflection') {
     // Wyżej postawiony przetwornik mniej świeci prosto w uszy (Dolby: na wysokości uszu albo trochę wyżej,
@@ -104,10 +120,5 @@ export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.
         return `Odsuń surroundy (${surrounds.map((s) => s.def.label).join(', ')}) na ${num(k / 10)} m od głównego miejsca.`
     }
   }
-  const far = Math.hypot(fwd, right)
-  for (let cm = 5; cm < far * 100; cm += 5) {
-    const k = 1 - cm / 100 / far
-    if (evaluate(fwd * k, right * k).level > q.level) return `Przesuń to miejsce o ${cm} cm w stronę głównego.`
-  }
-  return null
+  return closer()
 }

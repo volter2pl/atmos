@@ -22,10 +22,24 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
         <Text size="sm" mt={4}>Nie podajemy procentów, bo nie znaleźliśmy badań, które pozwalałyby uczciwie je wyliczyć dla Dolby Atmos w domu.</Text>
       </div>
       <div>
+        <Title order={5}>Dlaczego 2.1 też może mieć „Bardzo dobrze”</Title>
+        <Text size="sm">
+          „Jak słychać” ocenia wybrany system w jego własnej skali: najwyższa ocena znaczy, że gra tak dobrze, jak potrafi.
+          Nie mówi, że 2.1 dorównuje 5.1.4. To pokazuje część „Co daje system”: skąd dźwięk naprawdę dobiega (przód, wokół, góra)
+          i ile głośników wymaga standard CEDIA/CTA-RP22. Kolor mapy zależy od rodzaju systemu, więc map w różnych kolorach
+          nie porównuj ze sobą.
+        </Text>
+        <Text size="sm" mt={4}>
+          W 2.1 nie ma głośnika centralnego. Głos powstaje między L i R, a już ok. 25 cm od osi ucieka do bliższego głośnika
+          (Wittek i Theile 2002). Dlatego dobry obszar to wąski pas. Symulowanych boków i góry nie oceniamy, bo Dolby nie publikuje algorytmu.
+        </Text>
+      </div>
+      <div>
         <Title order={5}>Najdokładniejszy obraz dźwięku</Title>
         <Text size="sm">Węższy obszar wewnątrz linii, w którym naraz:</Text>
         <List size="sm">
           <List.Item>dźwięk z C i z L/R dociera z różnicą poniżej 1 ms, więc nie „ucieka” do bliższego głośnika,</List.Item>
+          <List.Item>bez głośnika centralnego: głos nie odsuwa się od środka o więcej niż 10°,</List.Item>
           <List.Item>żaden głośnik nie odstaje od średniego poziomu o więcej niż 3 dB,</List.Item>
           <List.Item>kąty mieszczą się w zakresach Dolby z zapasem na dokładność słuchu: 10° w poziomie i 20° dla sufitu.</List.Item>
         </List>
@@ -60,12 +74,14 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
       <div>
         <Title order={5}>Źródła</Title>
         <List size="sm">
-          <List.Item><Src href="https://www.dolby.com/about/support/guide/dolby-atmos-speaker-setup">Dolby: karty układów 5.1.2 i 5.1.4</Src></List.Item>
+          <List.Item><Src href="https://www.dolby.com/about/support/guide/dolby-atmos-speaker-setup">Dolby: karty układów 2.1, 5.1.2 i 5.1.4</Src></List.Item>
           <List.Item><Src href="https://displaydaily.com/wp-content/uploads/2014/10/dolby-atmos-home-theater-installation-guidelines.pdf">Dolby Atmos Home Theater Installation Guidelines</Src></List.Item>
           <List.Item><Src href="https://cedia.org/site/assets/files/6057/cedia-cta_rp22_v1_2_sept_2023.pdf">CEDIA/CTA-RP22: projektowanie dźwięku przestrzennego</Src></List.Item>
           <List.Item><Src href="https://nilspeters.info/papers/2013-canacoust.pdf">Peters i in. 2013: jakość dźwięku poza środkiem</Src></List.Item>
           <List.Item><Src href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6538976/">Stenzel i in.: zgodność głosu z obrazem</Src></List.Item>
           <List.Item><Src href="https://tech.ebu.ch/docs/tech/tech3276.pdf">EBU Tech 3276: warunki odsłuchu</Src></List.Item>
+          <List.Item><Src href="http://www.hauptmikrofon.de/HW/AES112_Wittek_Theile.pdf">Wittek i Theile 2002: przesunięcie źródła pozornego w stereo</Src></List.Item>
+          <List.Item><Src href="https://www.jstage.jst.go.jp/article/ast/43/2/43_E2169/_pdf">Eaton i Lee 2022: stereo, surround i dźwięk 3D w testach odsłuchowych</Src></List.Item>
           <List.Item><Src href="https://arxiv.org/pdf/1907.11425">IEEE/ACM TASLP 2020: lokalizacja a różnice czasu i poziomu</Src></List.Item>
           <List.Item><Src href="https://professional.dolby.com/siteassets/tv/home/dolby-atmos/dolby-atmos-enabled-speaker-technology.pdf">Dolby: Dolby Atmos Enabled Speaker Technology</Src></List.Item>
           <List.Item><Src href="https://www.dolby.com/siteassets/technologies/dolby-atmos/atmos-installation-guidelines-121318_r3.1.pdf">Dolby Atmos Home Theater Installation Guidelines (2018)</Src></List.Item>

@@ -9,7 +9,8 @@ export const TOPICS: Record<string, string> = {
                                Bez rzutu: atmos.plan.blank(), a potem atmos.walls.add(...) z wymiarami pokoju w metrach.
 2. atmos.state()             – pokój w metrach: sufit, telewizor, słuchacz, ściany (wallBounds), osoby.
 3. atmos.compare()           – każdy dostępny układ w zalecanym ustawieniu; nic nie zmienia.
-4. atmos.layout.select(id)   – wybierz najlepszy (lub ten, o który prosi operator).
+                               Oceny (summary) są w skali danego układu; co daje sam układ, mówi pole system.
+4. atmos.layout.select(id)   – wybierz najlepszy (lub ten, o który prosi operator). Nie wybieraj po samym summary.
 5. atmos.evaluate()          – oceny miejsc, uwagi (warnings) i obszar najlepszego obrazu.
 6. atmos.speakers.move(...)  – popraw ustawienie; sprawdzaj wariant przez atmos.preview(a => ...).
 7. atmos.map()               – szybki podgląd mapy ocen jako tekst.
@@ -40,11 +41,19 @@ Poziomy (porządkowe, nie procenty):
   4 Bardzo dobrze, 3 Dobrze, 2 Słabiej, 1 Dominuje bliski głośnik.
 Ocena miejsca = najsłabsza z części:
   dialog    kąt między głosem z C a obrazem [deg]: ≤11° → 4, ≤20° → 3, więcej → 2
+            bez C (układ 2.1, phantom: true) głos to źródło pozorne między L i R: ucieka do bliższego głośnika (speaker)
+            o 7,5% drogi na dB i 13% na 0,1 ms, więc już ok. 25 cm od osi jest 2;
+            collapsed: true = głos słychać tylko z jednego głośnika (najwyżej 2)
   screen    różnica poziomów L/C/R [dB]
   surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony) lub 'front' (słychać z przodu) obniża o 1
   top       różnica poziomów sufitowych i Atmos Enabled [dB]; issue 'side' obniża o 1
   reflection  tylko Atmos Enabled: o ile odbicie od sufitu przewyższa dźwięk prosto z głośnika [dB], dla najsłabszego
             modułu (speaker): ≥6 → 4, ≥3 → 3, ≥0 → 2, mniej → 1 (głośnik słychać z jego wysokości)
+Ocena jest w skali wybranego układu: 4 = tak dobrze, jak ten układ potrafi. Nie porównuj nią różnych układów.
+Do tego jest pole system w evaluate(), compare() i layouts(): category (front | surround | immersive),
+  coverage.front/around/above.grade (0 brak głośników, 1 częściowo, 2 w pełni), speakers (bez subwoofera),
+  largestGapDeg (największy kąt w poziomie bez głośnika), rp22Level (najwyższy poziom CEDIA/CTA-RP22 dla takiego składu, 0 = poniżej skali).
+Wirtualizacji (symulowane boki i góra w 2.1) nie oceniamy: brak głośników to grade 0.
 Progi różnic: CEDIA/CTA-RP22. calibrated = amplituner wyrównał czas i poziom w głównym miejscu; bez tego
 różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdokładniejszego obrazu (sweetSpot).
 

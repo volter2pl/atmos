@@ -10,6 +10,8 @@ import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { roomAxis } from '../acoustics/geometry'
 import { designWarnings, type Warning } from '../analysis'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
+import { coverageOf, hasCenter } from '../acoustics/coverage'
+import { CoverageSection, CoverageStrip } from './Coverage'
 import { Seats } from './Seats'
 import { Section } from './Section'
 import { pxPerM, sourcesOf, speakerPoints, systemHeading, useProject, visibleFrom, wallSegments } from '../store'
@@ -20,6 +22,9 @@ const num = (v: number, d = 2) =>
 
 // ---------------------------------------------------------------- lewy panel: ustawienia
 
+/** Od najmniejszego systemu, żeby kolejne kafelki pokazywały, co się zyskuje. */
+const TILES = [...LAYOUTS].sort((a, b) => coverageOf(a).speakers - coverageOf(b).speakers)
+
 export function DesignConfig() {
   const p = useProject()
   const skewed = p.tv && p.listener && headingError(systemHeading(p), roomAxis(p.tv, p.listener)) > 0.5
@@ -28,7 +33,7 @@ export function DesignConfig() {
     <Stack gap={28}>
       <Section title="System">
         <div className="layouts" role="radiogroup" aria-label="System głośników">
-          {LAYOUTS.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
+          {TILES.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
         </div>
       </Section>
       {layout && (
@@ -86,6 +91,7 @@ function LayoutTile({ layout, selected, onSelect }: { layout: Layout; selected: 
       <span className="layout-text">
         <span className="layout-code">{code}</span>
         <span className="layout-kind">{kind}</span>
+        <CoverageStrip layout={layout} />
       </span>
     </UnstyledButton>
   )
@@ -221,6 +227,7 @@ export function DesignResults() {
   return (
     <Stack gap={28}>
       <Seats layout={layout} sources={sources} segments={segments} />
+      <CoverageSection layout={layout} />
 
       <Section title="Najdokładniejszy obraz dźwięku">
         {result.grid.validWidth > 0 ? (
@@ -229,7 +236,7 @@ export function DesignResults() {
               <span className="figure-value num">{num(result.grid.validWidth, 1)} × {num(result.grid.validDepth, 1)} m</span>
               <span className="figure-unit num">{num(result.grid.validArea, 1)} m²</span>
             </div>
-            <Text size="sm" c="dimmed">Szerokość i głębokość obszaru w obwódce na planie. Tu kierunki dźwięków są najbliższe zamierzonym. Poza nim nadal słychać dźwięk przestrzenny.</Text>
+            <Text size="sm" c="dimmed">Szerokość i głębokość obszaru w obwódce na planie. Tu kierunki dźwięków są najbliższe zamierzonym. {hasCenter(layout) ? 'Poza nim nadal słychać dźwięk przestrzenny.' : 'Bez głośnika centralnego to wąski pas na osi. Symulowany dźwięk przestrzenny też działa głównie tutaj.'}</Text>
           </>
         ) : (
           <Text size="sm">{find(result.warnings, 'center-off-axis')
@@ -342,7 +349,7 @@ function Notes({ warnings }: { warnings: Warning[] }) {
           >
             {offTv.deg > 45
               ? `Zestaw jest odwrócony od telewizora o ${num(offTv.deg, 0)}°.`
-              : `Telewizor jest ${num(offTv.deg, 0)}° w bok od osi zestawu.${center ? '' : ' Jeśli głos słychać obok obrazu, przesuń głośnik centralny przed ekran.'}`}
+              : `Telewizor jest ${num(offTv.deg, 0)}° w bok od osi zestawu.${center || !hasCenter(getLayout(p.layoutId!)!) ? '' : ' Jeśli głos słychać obok obrazu, przesuń głośnik centralny przed ekran.'}`}
           </Note>
         )}
         {center && (

@@ -2,7 +2,7 @@ import { Alert, Button, Group, NumberInput } from '@mantine/core'
 import { Dropzone } from '@mantine/dropzone'
 import { IconFileUpload, IconPencil } from '@tabler/icons-react'
 import { useRef, useState } from 'react'
-import { LEVEL_COLOR } from '../heatmap'
+import { LEVEL_COLORS } from '../heatmap'
 import { importPlan } from '../planImport'
 import { ProjectFileError, readProjectFile } from '../projectFile'
 import { useProject } from '../store'
@@ -106,10 +106,10 @@ function RoomArt() {
       <rect x="0" y="0" width="400" height="400" fill="url(#grid)" />
       <rect x="40" y="36" width="320" height="330" fill="#fff" />
       <g className="art-map" filter="url(#soft)" style={{ mixBlendMode: 'multiply' }}>
-        <path d="M200 80C290 80 330 150 330 230S300 340 200 345 70 310 70 230 110 80 200 80Z" fill={LEVEL_COLOR[1]} />
-        <path d="M200 120C270 120 300 180 300 240S270 330 200 332 100 300 100 240 130 120 200 120Z" fill={LEVEL_COLOR[2]} />
-        <path d="M200 160C250 165 268 205 266 250S245 322 200 324 136 295 134 250 150 158 200 160Z" fill={LEVEL_COLOR[3]} />
-        <path d="M200 200C226 206 236 236 234 262S222 318 200 318 168 290 166 262 176 196 200 200Z" fill={LEVEL_COLOR[4]} />
+        <path d="M200 80C290 80 330 150 330 230S300 340 200 345 70 310 70 230 110 80 200 80Z" fill={LEVEL_COLORS.immersive[1]} />
+        <path d="M200 120C270 120 300 180 300 240S270 330 200 332 100 300 100 240 130 120 200 120Z" fill={LEVEL_COLORS.immersive[2]} />
+        <path d="M200 160C250 165 268 205 266 250S245 322 200 324 136 295 134 250 150 158 200 160Z" fill={LEVEL_COLORS.immersive[3]} />
+        <path d="M200 200C226 206 236 236 234 262S222 318 200 318 168 290 166 262 176 196 200 200Z" fill={LEVEL_COLORS.immersive[4]} />
       </g>
       <path d="M40 36H360V170M360 222V366H40V36" fill="none" stroke="#13233d" strokeWidth="7" strokeLinejoin="miter" />
       <path d="M360 170a52 52 0 0 1-52 52" fill="none" stroke="#13233d" strokeWidth="1.2" />
@@ -132,8 +132,8 @@ function RoomArt() {
         <circle cx="200" cy="272" r="9" fill="#fff" stroke="#c2410c" strokeWidth="3" />
         <circle cx="200" cy="272" r="3" fill="#c2410c" />
       </g>
-      <circle cx="158" cy="276" r="8" fill={LEVEL_COLOR[3]} stroke="#c2410c" strokeWidth="2" />
-      <circle cx="242" cy="276" r="8" fill={LEVEL_COLOR[3]} stroke="#c2410c" strokeWidth="2" />
+      <circle cx="158" cy="276" r="8" fill={LEVEL_COLORS.immersive[3]} stroke="#c2410c" strokeWidth="2" />
+      <circle cx="242" cy="276" r="8" fill={LEVEL_COLORS.immersive[3]} stroke="#c2410c" strokeWidth="2" />
     </svg>
   )
 }

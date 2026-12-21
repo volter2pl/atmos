@@ -24,7 +24,7 @@ describe('zakresy kątów z kart Dolby', () => {
     }
     for (const l of LAYOUTS) {
       expect(range(l, 'L')).toMatchObject({ min: 22, max: 30 })
-      expect(range(l, 'Rs')).toMatchObject({ min: 110, max: 120 })
+      if (l.id !== '2.1') expect(range(l, 'Rs')).toMatchObject({ min: 110, max: 120 })
     }
     expect(range(l512, 'TML')).toEqual({ min: 65, ideal: 80, max: 100 })
     expect(range(l514, 'TFL')).toEqual({ min: 30, ideal: 45, max: 55 })
@@ -155,7 +155,8 @@ describe('model akustyczny', () => {
     expect(createEvaluator(l514, sourcesOf(l514, p), false)(0, 0).margin).toBeLessThan(0)
   })
   it('obszar poprawny dla typowego salonu ma rozmiar zgodny z EBU (promień do ok. 0,8 m)', () => {
-    for (const l of LAYOUTS) {
+    // 2.1 bez głośnika centralnego ma dużo węższy obszar: stereo.test.ts.
+    for (const l of LAYOUTS.filter((x) => x.id !== '2.1')) {
       const g = computeGrid(l, sourcesOf(l, defaultPlacements(l, 3)), true)
       expect(g.validWidth / 2).toBeGreaterThan(0.3)
       expect(g.validWidth / 2).toBeLessThan(1)

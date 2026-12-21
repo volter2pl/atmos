@@ -75,7 +75,7 @@ describe('kontrakt API agentów', () => {
     expect(atmos.status()).toMatchObject({ ready: true, step: 'design' })
 
     const e = atmos.evaluate()
-    expect(Object.keys(e)).toEqual(['layout', 'calibrated', 'summary', 'seats', 'sweetSpot', 'warnings'])
+    expect(Object.keys(e)).toEqual(['layout', 'calibrated', 'summary', 'seats', 'sweetSpot', 'warnings', 'system'])
     expect(Object.keys(e.summary)).toEqual(['worst', 'mean', 'seats', 'warnings'])
     expect(e.seats[0]).toMatchObject({ id: 0, name: 'Główne miejsce', blocked: false, level: expect.any(Number), rating: expect.any(String) })
     for (const k of ['weakest', 'parts', 'reason', 'frontDelayMs', 'margin', 'suggestion']) expect(e.seats[0]).toHaveProperty(k)
@@ -114,7 +114,7 @@ describe('kontrakt API agentów', () => {
     const mean = atmos.preview((a: typeof atmos) => { a.speakers.move('Ls', { distance: 1 }); a.layout.select('5.1.4'); return a.evaluate().summary.mean })
     expect(typeof mean).toBe('number')
     const cmp = atmos.compare()
-    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled'])
+    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled', '2.1'])
     expect(JSON.stringify(atmos.state())).toBe(before)
     expect(atmos.status().canUndo).toBe(undoable)
     atmos.undo()
@@ -175,9 +175,25 @@ describe('kontrakt API agentów', () => {
     expect(() => atmos.speakers.height(1.3)).toThrow(/nie ma głośników Atmos Enabled/)
   })
 
-  it.each(['5.1.4', '5.1.4-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
+  it('układ 2.1: najwyższa ocena w swojej skali, ale pole system pokazuje, czego brakuje', () => {
+    expect(atmos.layout.select('2.1').map((s: { id: string }) => s.id)).toEqual(['L', 'R', 'SW'])
+    expect(() => atmos.speakers.move('C', { fwd: 3, right: 0 })).toThrow(AtmosError)
+    const e = atmos.evaluate()
+    expect(Object.keys(e.seats[0].parts).sort()).toEqual(['dialog', 'screen'])
+    expect(e.seats[0]).toMatchObject({ level: 4, parts: { dialog: { phantom: true, unit: 'deg' } } })
+    expect(e.system).toMatchObject({ category: 'front', speakers: 2, rp22Level: 0, coverage: { around: { grade: 0 }, above: { grade: 0 } } })
+    expect(atmos.map()).toContain('4')
+    const cmp = atmos.compare(['2.1', '5.1.4'])
+    expect(cmp.map((c: { summary: { worst: number } }) => c.summary.worst)).toEqual([4, 4])
+    expect(cmp[1].system).toMatchObject({ category: 'immersive', rp22Level: 1, coverage: { above: { grade: 2 } } })
+    // Telewizor z boku: uwaga nie każe przesuwać głośnika, którego nie ma.
+    atmos.tv.set({ x: 1, y: 0.1 }, { x: 2.5, y: 3.1 })
+    expect(atmos.evaluate().warnings.find((w: { code: string }) => w.code === 'off-tv').message).toContain('nie ma głośnika centralnego')
+  })
+
+  it.each(['2.1', '5.1.4', '5.1.4-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
     atmos.layout.select(id)
-    atmos.speakers.move('Ls', { distance: 2.2 })
+    atmos.speakers.move(id === '2.1' ? 'L' : 'Ls', { distance: 2.2 })
     if (id === '5.1.4-enabled') {
       atmos.options.set({ enabledIntegrated: false })
       atmos.speakers.move('SDL', { fwd: -1, right: -1.6 })

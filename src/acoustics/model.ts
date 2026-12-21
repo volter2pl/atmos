@@ -1,5 +1,5 @@
 import { placementToLocal, toDeg, toRad, wrapDeg, type Local, type Placements } from './geometry'
-import type { Layout, SpeakerDef } from './layouts'
+import { SURROUND, type Layout, type SpeakerDef } from './layouts'
 import { imageSource, reflectionAt, REFLECTION_DB } from './reflection'
 
 /**
@@ -29,6 +29,14 @@ export const SPREAD_DB = { screen: [4, 5, 6], surround: [4, 6, 10], top: [5, 8, 
 export const DIALOG_DEG = [11, 20] as const
 /** Surround pod mniejszym kątem słychać już z przodu – założenie: 90° minus rozmycie lokalizacji. */
 export const SURROUND_FRONT_DEG = 80
+/**
+ * Przesunięcie źródła pozornego między dwoma głośnikami, jako ułamek drogi od środka do głośnika (Wittek i Theile 2002):
+ * 7,5% na dB i 13% na 0,1 ms; oba wpływy się sumują. Zależność jest liniowa do ok. 75%, dalej przycinamy ją do 100%.
+ */
+export const PHANTOM_PER_DB = 0.075
+export const PHANTOM_PER_MS = 1.3
+export const phantomShift = (levelDb: number, leadMs: number) =>
+  Math.max(-1, Math.min(1, levelDb * PHANTOM_PER_DB + leadMs * PHANTOM_PER_MS))
 
 export interface Part {
   level: Level
@@ -40,6 +48,10 @@ export interface Part {
   speaker?: SpeakerDef
   /** Głośnik słychać z niewłaściwej strony albo z przodu; obniża ocenę o jeden poziom (założenie) */
   issue?: 'side' | 'front'
+  /** Dialogi: głos to źródło pozorne między L i R (system bez głośnika centralnego); speaker = głośnik, do którego ucieka */
+  phantom?: boolean
+  /** Źródło pozorne przeszło całkiem do głośnika `speaker` */
+  collapsed?: boolean
 }
 
 export interface Quality {
@@ -99,7 +111,11 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
   const heard = active.map(heardFrom)
   const ref = heard.map((p) => Math.max(0.3, distance3(p)))
   const refLevel = active.map((s) => levelAt(s))
-  const center = active[index.get('C')!].pos
+  const centerIdx = index.get('C')
+  const [li, ri] = [index.get('L')!, index.get('R')!]
+  // Bez głośnika centralnego osią odniesienia jest środek odcinka L–R.
+  const center = centerIdx !== undefined ? active[centerIdx].pos
+    : { fwd: (active[li].pos.fwd + active[ri].pos.fwd) / 2, right: (active[li].pos.right + active[ri].pos.right) / 2, up: 0 }
 
   return (fwd: number, right: number): Quality => {
     const n = active.length
@@ -145,6 +161,18 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       }
     }
 
+    // Kierunek głosu [°]: głośnik centralny albo źródło pozorne między L i R, które ucieka do głośnika bliższego i głośniejszego.
+    const bearing = (l: { fwd: number; right: number }) => toDeg(Math.atan2(l.right - right, l.fwd - fwd))
+    let voice = bearing(center)
+    let shift = 0
+    if (centerIdx === undefined) {
+      const [al, ar] = [bearing(active[li].pos), bearing(active[ri].pos)]
+      const half = wrapDeg(ar - al) / 2
+      shift = phantomShift(level[ri] - level[li], time[li] - time[ri])
+      voice = al + half * (1 + shift)
+      blurRatio = Math.max(blurRatio, Math.abs(half * shift) / BLUR_BED_DEG)
+    }
+
     const part = (group: number[], limits: readonly [number, number, number], checkSide = true, inFront = false): Part => {
       let hi = group[0]
       let lo = group[0]
@@ -179,9 +207,14 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       parts.reflection = { level: spreadLevel(-value, [-REFLECTION_DB[0], -REFLECTION_DB[1], -REFLECTION_DB[2]]), value, speaker: active[worst].def }
     }
     if (tv) {
-      const voice = Math.atan2(center.right - right, center.fwd - fwd)
-      const value = Math.abs(wrapDeg(toDeg(voice - Math.atan2(tv.right - right, tv.fwd - fwd))))
-      parts.dialog = { level: value <= DIALOG_DEG[0] ? 4 : value <= DIALOG_DEG[1] ? 3 : 2, value }
+      const value = Math.abs(wrapDeg(voice - bearing(tv)))
+      parts.dialog = {
+        // Głos w całości w jednym głośniku: stereo się tu rozpadło, choćby ten głośnik stał blisko obrazu (założenie).
+        level: Math.abs(shift) >= 1 ? 2 : value <= DIALOG_DEG[0] ? 4 : value <= DIALOG_DEG[1] ? 3 : 2, value,
+        ...(Math.abs(shift) >= 1 ? { collapsed: true } : {}),
+        ...(centerIdx === undefined ? { phantom: true } : {}),
+        ...(Math.abs(shift) > 0.05 ? { speaker: active[shift > 0 ? ri : li].def } : {}),
+      }
     }
     return {
       level: Math.min(...Object.values(parts).map((q) => q.level)) as Level,
@@ -213,9 +246,8 @@ export interface QualityGrid {
 /** Siatka ocen na obszarze wyznaczonym przez głośniki na wysokości uszu. */
 export function computeGrid(layout: Layout, sources: Source[], calibrated: boolean, visible: (fwd: number, right: number) => boolean = () => true, tv: { fwd: number; right: number } | null = null, step = 0.05): QualityGrid {
   const evaluate = createEvaluator(layout, sources, calibrated, tv)
-  const hull = sources
-    .filter((s) => s.def.kind === 'bed')
-    .map((s) => s.pos)
+  const beds = sources.filter((s) => s.def.kind === 'bed').map((s) => s.pos)
+  const hull = [...beds, ...(layout.speakers.some((s) => s.kind === 'bed' && s.azimuth.max > 90) ? [] : rearCorners(beds))]
     .sort((a, b) => Math.atan2(a.right, a.fwd) - Math.atan2(b.right, b.fwd))
   const fs = hull.map((p) => p.fwd)
   const rs = hull.map((p) => p.right)
@@ -253,6 +285,16 @@ export function computeGrid(layout: Layout, sources: Source[], calibrated: boole
     validWidth: extent(0, 1) + extent(0, -1),
     validDepth: extent(1, 0) + extent(-1, 0),
   }
+}
+
+/**
+ * System bez surroundów nie otacza słuchacza, więc jego głośniki nie wyznaczają obszaru mapy. Zamykamy go tam, gdzie stałyby
+ * surroundy: mapa obejmuje tę samą część pokoju co w innych układach (tylko zasięg rysunku, bez wpływu na ocenę).
+ */
+function rearCorners(beds: Local[]): Local[] {
+  const d = Math.max(...beds.map((p) => Math.hypot(p.fwd, p.right)))
+  const a = toRad(SURROUND.ideal)
+  return [-1, 1].map((side) => ({ fwd: d * Math.cos(a), right: side * d * Math.sin(a), up: 0 }))
 }
 
 function pointInPolygon(f: number, r: number, poly: Local[]) {

@@ -4,13 +4,13 @@ Program pomaga ustawić głośniki względem kanapy. Nie zastępuje pomiaru mikr
 
 ## 1. Zgodność z Dolby (geometria)
 
-Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_overhead_speakers_setup.pdf`, `5_1_4_atmos_enabled_speaker_setup.pdf`) i są zapisane w `src/acoustics/layouts.ts`.
+Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_overhead_speakers_setup.pdf`, `5_1_4_atmos_enabled_speaker_setup.pdf`, `2_1_virtual_speakers.pdf`) i są zapisane w `src/acoustics/layouts.ts`.
 
 | Głośniki | Układ | Zakres | Start |
 |---|---|---|---|
-| C | oba | 0° (można odsunąć do 22°, patrz niżej) | 0° |
-| L / R | oba | 22–30° | 26° |
-| Ls / Rs | oba | 110–120° | 115° |
+| C | wszystkie poza 2.1 | 0° (można odsunąć do 22°, patrz niżej) | 0° |
+| L / R | wszystkie | 22–30° | 26° |
+| Ls / Rs | wszystkie poza 2.1 | 110–120° | 115° |
 | TFL / TFR | 5.1.4 | 30–55° | 45° |
 | TRL / TRR | 5.1.4 | 125–150° | 135° |
 | TML / TMR | 5.1.2 | 65–100° | 80° |
@@ -139,7 +139,67 @@ Głośniki Atmos Enabled wchodzą też do części „Sufit” (różnice poziom
 - nie liczymy wpływu filtra wysokości Dolby, który według Dolby nakłada wskazówki wysokości także na przeciek, ani odbić od ścian,
 - progi Lee oraz Wallisa i Lee zmierzono dla dwóch głośników jeden nad drugim przed słuchaczem, z górnym głośnikiem opóźnionym i ściszonym. U nas sytuacja jest odwrotna: górne (odbite) źródło jest główne, a dolne przychodzi wcześniej. Stosujemy te progi symetrycznie, bo efekt pierwszeństwa nie działał tam istotnie. To założenie.
 
-## 4. Czego model nie obejmuje
+## 4. System 2.1 (bez głośnika centralnego)
+
+Układ `2.1` (karta `notes/2_1_virtual_speakers.pdf`) to L i R pod kątem 22–30° i subwoofer. Boki, tył i górę amplituner może tylko symulować.
+
+### Głos jako źródło pozorne
+
+Bez głośnika centralnego głos grają jednakowo L i R, a słuchacz słyszy go pośrodku. Tylko na osi. Z boku bliższy głośnik gra wcześniej i głośniej, więc głos się do niego przesuwa. [Wittek i Theile (AES 112, 2002)][wittek] podają przesunięcie jako ułamek drogi od środka do głośnika:
+
+`A = 7,5% · ΔL [dB] + 13% · Δt [0,1 ms]`, przycięte do ±100%
+
+Wpływy poziomu i czasu się sumują, a wynik nie zależy od kąta między głośnikami. Zależność jest liniowa do ok. 75%. Bliżej głośnika wyniki badań się rozchodzą, więc liniowe przedłużenie do 100% to **uproszczenie**. Kierunek głosu to środek między kierunkami na L i R przesunięty o `A` połowy kąta między nimi. Stosowanie tego wzoru poza osią, gdzie ΔL i Δt biorą się z odległości, to nasze **założenie**.
+
+Kąt między tak policzonym głosem a telewizorem wchodzi do części „Dialogi przy ekranie” z tymi samymi progami 11° i 20°. Przy L i R w odległości 3 m wychodzi:
+
+| W bok od osi | Głos obok obrazu | Ocena |
+|---|---|---|
+| 0 | 0° | bardzo dobrze |
+| 10 cm | 9° | bardzo dobrze |
+| 20 cm | 18° | dobrze |
+| 30 cm i dalej | 25–26° (głos w bliższym głośniku) | słabiej |
+
+Gdy `A` sięga 100%, głos słychać tylko z jednego głośnika i stereo się rozpada. Ocena wynosi wtedy najwyżej „słabiej”, także z tyłu pokoju, skąd ten głośnik widać blisko obrazu (**założenie**).
+
+Obszar najdokładniejszego obrazu ma tu dodatkowy warunek: przesunięcie głosu do 10° (to samo rozmycie lokalizacji co dla kątów). Wychodzi pas o szerokości ok. 0,2 m.
+
+**Czy to się zgadza z badaniami.** W teście [Zielińskiego, Rumseya i Becha][zielinski] wersje bez kanału centralnego traciły poza środkiem najwięcej, a dodanie obrazu pogarszało ich ocenę. Według autorów przyczyną była najpewniej niezgodność dźwięku z obrazem. Kierunek jest więc potwierdzony, ale samych szerokości pasa nie sprawdziliśmy testem odsłuchowym. [ITU-R BS.1116-3][bs1116] dopuszcza w stereo miejsca do 0,7 m od środka, więc nasza ocena jest surowsza. Mówi jednak tylko o głosie przy ekranie, a nie o całej jakości.
+
+### Czego w 2.1 nie oceniamy
+
+- **Wirtualizacji.** Dolby nie publikuje algorytmu. Systemy z kasowaniem przesłuchu, które działają podobnie, wymagają głowy niemal w jednym miejscu: ok. ±5 cm w bok według [Rose i in. 2002][rose] (znamy tylko streszczenie). Dlatego program nie liczy symulowanych kierunków jako pokrycia.
+- **Mapy poza zasięgiem głośników.** Dwa głośniki nie otaczają słuchacza, więc tylną krawędź mapy stawiamy tam, gdzie stałyby surroundy (115°). To zasięg rysunku, bez wpływu na ocenę.
+
+## 5. Dwie skale: ocena miejsca i zasięg systemu
+
+Jedna skala nie wystarcza. Gdyby 2.1 tracił punkty za brak surroundów, nigdy nie dostałby „bardzo dobrze”, choćby stał idealnie. Gdyby pokazać tylko wysoką ocenę, 2.1 wyglądałby jak 5.1.4. To dwa pytania, więc są dwie odpowiedzi:
+
+| | Jak słychać | Co daje system |
+|---|---|---|
+| Pytanie | czy ten system dobrze gra na tym miejscu? | skąd dźwięk w ogóle może dobiegać? |
+| Zależy od | ustawienia, miejsca, kalibracji | tylko od składu systemu |
+| Najwyższy wynik w 2.1 | możliwy | niemożliwy |
+
+**Zasięg** (`src/acoustics/coverage.ts`) ma trzy części po trzy stopnie:
+
+| Część | Brak | Częściowo | W pełni | Podstawa |
+|---|---|---|---|---|
+| Przód | – | głos pozorny między L i R | głośnik centralny | część 4 |
+| Wokół | brak surroundów | przerwa ponad 80° | żadna przerwa ponad 80° | [RP22][rp22], parametr 5, poziom 2 |
+| Góra | brak | 2 sufitowe albo Atmos Enabled | co najmniej 4 sufitowe | RP22 5.8.2 i parametr 8 |
+
+RP22 stosuje próg 80° do sąsiednich surroundów. Użycie go dla całego kręgu to **założenie**. Zgadza się z aneksem E: 5.1.4 ma lukę między ekranem a surroundami, a 7.1.4 to „minimum pełnego otoczenia”.
+
+**Poziom RP22 dla składu systemu.** Parametr 2 wymaga co najmniej 5 głośników na poziom 1, 11 na poziom 2 i 15 na poziomy 3 i 4 (bez subwoofera). Głośniki odbijające są dopuszczone najwyżej na poziomie 2. Dzięki temu duże systemy tej samej kategorii też się różnią: 5.1.4 daje poziom 1, 7.1.4 poziom 2, a 11.1.8 spełnia wymaganie poziomów 3 i 4. To warunek konieczny, a nie ocena pokoju.
+
+**Kolor mapy** oznacza kategorię: fiolet to tylko przód, zieleń to dookoła, a błękit dookoła i z góry. Ostrzega, że map nie wolno porównywać kolor do koloru. Sam kolor nie wystarcza, bo 5.1.2 i 11.1.8 są w tej samej kategorii, a kolejności kategorii z odcienia nie widać. Dlatego zasięg pokazujemy też na kafelkach wyboru systemu.
+
+**Czy więcej głośników słychać.** [Eaton i Lee (2022)][eaton] porównali 2.0, 5.0, 5.1.4 (bez subwoofera) i 22.2 na nagraniach muzyki klasycznej, dla słuchacza w środku. Stereo wypadło zwykle istotnie gorzej od surroundu, z wyjątkami w poczuciu obecności. Między 5.0 a układem z czterema głośnikami górnymi na ogół nie było istotnej różnicy. Autorzy zaznaczają, że w filmie, z dźwiękami umieszczonymi nad głową, może być inaczej. Dlatego nie zamieniamy zasięgu na procenty ani punkty.
+
+**Głośniki boczne** nie mają osobnej kategorii, ale zmniejszają największą przerwę. Bez dodatkowych surroundów żaden układ nie osiąga „wokół: w pełni”.
+
+## 6. Czego model nie obejmuje
 
 Odbić (poza odbiciem od sufitu dla Atmos Enabled), pogłosu, basu i rezonansów pomieszczenia, kierunkowości konkretnych głośników, przeszkód ani treści filmu. Bas może różnić się między miejscami o ponad 20 dB (RP22, rozdz. 7), a kalibracja z wielu pozycji tego nie wyrówna ([Toole 2015][toole]).
 
@@ -164,6 +224,10 @@ Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu
 - [Dolby: karty układów głośników](https://www.dolby.com/about/support/guide/dolby-atmos-speaker-setup)
 - [Dolby Atmos Home Theater Installation Guidelines][dolby]
 - [EBU Tech 3276, Listening conditions][ebu]
+- [Wittek, Theile: The Recording Angle – Based on Localisation Curves, AES 112th Convention, 2002][wittek]
+- [Zieliński, Rumsey, Bech: porównanie algorytmów downmiksu, opis projektu Uniwersytetu Surrey][zielinski]; pełnej pracy (JAES 51(9), 2003) nie czytaliśmy
+- [Rose, Nelson, Rafaely, Takeuchi, JASA 112(5), 2002][rose]; znamy tylko streszczenie
+- [Eaton, Lee: Subjective evaluations of three-dimensional, surround and stereo loudspeaker reproductions, Acoust. Sci. & Tech. 43(2), 2022][eaton]
 - [De Sena i in., IEEE/ACM TASLP vol. 28, 2020][taslp]
 - [Merchel, Groth, AES 126th Convention, 2009][merchel]
 - [Dolby Atmos Enabled Speaker Technology, Dolby 2016][enabled]
@@ -181,6 +245,10 @@ Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu
 [bs1116]: https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1116-3-201502-I!!PDF-E.pdf
 [toole]: https://www.linkwitzlab.com/Toole-Room%20calibration.pdf
 [dolby]: https://displaydaily.com/wp-content/uploads/2014/10/dolby-atmos-home-theater-installation-guidelines.pdf
+[wittek]: http://www.hauptmikrofon.de/HW/AES112_Wittek_Theile.pdf
+[zielinski]: https://iosr.surrey.ac.uk/projects/quality/dmix.php
+[rose]: https://doi.org/10.1121/1.1510532
+[eaton]: https://www.jstage.jst.go.jp/article/ast/43/2/43_E2169/_pdf
 [ebu]: https://tech.ebu.ch/docs/tech/tech3276.pdf
 [taslp]: https://arxiv.org/pdf/1907.11425
 [merchel]: https://tu-dresden.de/ing/elektrotechnik/ias/aha/ressourcen/dateien/professur/publikationen/Merchel2009g_-_Analysis_and_Implementation_of_a_Stereophonic_Play_Back_System_for_Adjusting_the_-Sweet_Spot201d_to_the_Listeners_Position.pdf

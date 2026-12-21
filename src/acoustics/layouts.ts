@@ -3,8 +3,10 @@
  *  - 5.1.4: sell-sheet-5.1.4-mounted.pdf
  *  - 5.1.2: 5_1_2_overhead_speakers_setup.pdf
  *  - 5.1.4 z głośnikami Dolby Atmos Enabled: 5_1_4_atmos_enabled_speaker_setup.pdf
+ *  - 2.1: 2_1_virtual_speakers.pdf
  *
- * Nowy układ = nowy wpis w LAYOUTS; reszta aplikacji nie wymaga zmian.
+ * Nowy układ = nowy wpis na końcu LAYOUTS; reszta aplikacji nie wymaga zmian. Kolejność widzą agenci (layouts, compare),
+ * a interfejs układa systemy od najmniejszego.
  */
 export interface AngleRange {
   min: number
@@ -61,7 +63,7 @@ export interface Layout {
 }
 
 const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
-const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
+export const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
 
 const BED_5_1: SpeakerDef[] = [
   { kind: 'bed', id: 'C', label: 'C', name: 'Centralny', side: 0, azimuth: { min: 0, ideal: 0, max: 0 }, offset: FRONT.min },
@@ -114,6 +116,13 @@ export const LAYOUTS: Layout[] = [
       ...enabledPair('SD', 'Atmos Enabled surround', 'Ls', 'Rs'),
     ],
     frontPairs: FRONT_PAIRS,
+  },
+  {
+    id: '2.1',
+    name: '2.1 – głośniki wirtualne',
+    description: '2 głośniki z przodu i subwoofer; bez centralnego, surroundów i sufitu – te kierunki amplituner może tylko symulować',
+    speakers: BED_5_1.filter((s) => ['L', 'R', 'SW'].includes(s.id)),
+    frontPairs: [['L', 'R']],
   },
 ]
 
