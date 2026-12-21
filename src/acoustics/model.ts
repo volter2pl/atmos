@@ -120,8 +120,9 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
     let levelDevDb = 0
     for (let i = 0; i < n; i++) levelDevDb = Math.max(levelDevDb, Math.abs(level[i] - mean))
 
-    // Kąty względem linii słuchacz -> głośnik centralny („center-front reference” Dolby).
-    const axis = Math.atan2(center.right - right, center.fwd - fwd)
+    // Kąty względem linii słuchacz -> miejsce centralnego na osi zestawu („center-front reference” Dolby). Centralny
+    // odsunięty w stronę telewizora nie przekręca kątów pozostałych głośników; jego odchylenie liczymy osobno.
+    const axis = Math.atan2(-right, center.fwd - fwd)
     const c = Math.cos(axis)
     const s = Math.sin(axis)
     let blurRatio = 0
@@ -136,6 +137,8 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
         const az = wrapDeg(toDeg(Math.atan2(r, f)) * def.side)
         blurRatio = Math.max(blurRatio, excess(az, def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
         if (surround.includes(i) && Math.abs(az) < SURROUND_FRONT_DEG) surroundInFront = true
+      } else if (def.kind === 'bed') {
+        blurRatio = Math.max(blurRatio, excess(toDeg(Math.atan2(r, f)), def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
       } else if (def.kind === 'top') {
         // Atmos Enabled nie ma kątów Dolby, więc nie wchodzi do tego warunku.
         blurRatio = Math.max(blurRatio, excess(toDeg(Math.atan2(pos.up, f)), def.elevation.min, def.elevation.max) / BLUR_TOP_DEG)
@@ -176,7 +179,8 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       parts.reflection = { level: spreadLevel(-value, [-REFLECTION_DB[0], -REFLECTION_DB[1], -REFLECTION_DB[2]]), value, speaker: active[worst].def }
     }
     if (tv) {
-      const value = Math.abs(wrapDeg(toDeg(axis - Math.atan2(tv.right - right, tv.fwd - fwd))))
+      const voice = Math.atan2(center.right - right, center.fwd - fwd)
+      const value = Math.abs(wrapDeg(toDeg(voice - Math.atan2(tv.right - right, tv.fwd - fwd))))
       parts.dialog = { level: value <= DIALOG_DEG[0] ? 4 : value <= DIALOG_DEG[1] ? 3 : 2, value }
     }
     return {

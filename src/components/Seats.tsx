@@ -1,33 +1,41 @@
-import { ActionIcon, Badge, Button, Collapse, Group, Stack, Switch, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, Switch, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { IconChevronDown, IconTrash, IconUserPlus } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import type { Layout } from '../acoustics/layouts'
 import { SHIFT_NOTICE_MS, type Level, type Part, type PartId, type Quality, type Source } from '../acoustics/model'
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, PARTS, reason } from '../acoustics/seats'
 import type { Segment } from '../acoustics/walls'
-import { seatResults } from '../analysis'
-import { LEVEL_COLOR, LEVEL_INK } from '../heatmap'
+import { seatResults, type SeatResult } from '../analysis'
+import { LEVEL_COLOR } from '../heatmap'
 import { MAX_PEOPLE, useProject } from '../store'
+import { Section } from './Section'
 
-export const LevelBadge = ({ level }: { level: Level }) => (
-  <Badge variant="filled" tt="none" style={{ background: LEVEL_COLOR[level], color: LEVEL_INK[level], flex: 'none' }}>{LEVEL_NAME[level]}</Badge>
+/** Cztery słupki jak zasięg: tyle zapalonych, ile wynosi poziom, w kolorze tego poziomu z mapy. */
+export const LevelMeter = ({ level, size = 'sm' }: { level: Level | null; size?: 'sm' | 'lg' }) => (
+  <span className="meter" data-size={size} role="img" aria-label={level ? LEVEL_NAME[level] : 'Bez oceny'}>
+    {([1, 2, 3, 4] as const).map((k) => (
+      <span key={k} className="meter-bar" data-on={level !== null && k <= level ? '' : undefined}
+        style={level !== null && k <= level ? { background: LEVEL_COLOR[level] } : undefined} />
+    ))}
+  </span>
 )
 
 const partValue = (id: PartId, part: Part) =>
   `${part.value.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${id === 'dialog' ? '°' : ' dB'}`
 
 export const PartRows = ({ q }: { q: Quality }) => (
-  <>
+  <div className="parts">
     {PARTS.map((id) => {
       const part = q.parts[id]
       return part && (
-        <Group key={id} justify="space-between" wrap="nowrap" gap="xs" align="baseline">
-          <Text size="xs">{PART_NAME[id]}</Text>
-          <Text size="xs" ta="right">{part.level === 1 ? 'Bliski głośnik' : LEVEL_NAME[part.level]} <span className="num">({partValue(id, part)})</span></Text>
-        </Group>
+        <div key={id} className="part">
+          <LevelMeter level={part.level} />
+          <Text size="xs" className="part-name">{PART_NAME[id]}</Text>
+          <Text size="xs" className="part-value">{part.level === 1 ? 'Bliski głośnik' : LEVEL_NAME[part.level]} <span className="num dim">{partValue(id, part)}</span></Text>
+        </div>
       )
     })}
-  </>
+  </div>
 )
 
 /** Oceny głównego miejsca i dodanych osób, od najsłabszej. */
@@ -38,51 +46,101 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
     () => seatResults(p, layout, sources, segments),
     [layout, sources, segments, p.calibrated, p.people, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm, p.tv],
   )
+  const main = rows.find((r) => r.id === 0)
+  const others = rows.filter((r) => r.id !== 0)
+  const toggle = (id: number) => setOpen(open === id ? null : id)
 
   return (
-    <Stack gap="xs">
-      <Group justify="space-between" wrap="nowrap">
-        <Title order={5}>Jak słychać na miejscach</Title>
-        {p.people.length > 0 && (
-          <Switch size="xs" labelPosition="left" label="Pokaż na planie" checked={p.showPeople}
-            onChange={(e) => p.patch({ showPeople: e.currentTarget.checked })} />
-        )}
-      </Group>
-      {rows.map(({ id, name, q, hint, blocked }) => (
-        <div key={id} className="seat">
-          <Group justify="space-between" wrap="nowrap" gap="xs">
-            <UnstyledButton onClick={() => setOpen(open === id ? null : id)} aria-expanded={open === id} style={{ flex: 1, minWidth: 0 }}>
-              <Group gap={6} wrap="nowrap">
-                <IconChevronDown size={16} style={{ flex: 'none', transform: open === id ? 'rotate(180deg)' : undefined }} />
-                <Text size="sm" fw={600} truncate>{name}</Text>
-              </Group>
-            </UnstyledButton>
-            {!blocked && <LevelBadge level={q.level} />}
-            {id > 0 && <ActionIcon variant="subtle" color="red" aria-label={`Usuń: ${name}`} onClick={() => p.removePerson(id)}><IconTrash size={16} /></ActionIcon>}
-          </Group>
-          <Text size="sm">{blocked ? 'To miejsce jest za ścianą, więc go nie oceniamy.' : reason(q)}</Text>
-          {hint && <Text size="sm" fw={600}>{hint}</Text>}
-          <Collapse expanded={open === id}>
-            <Stack gap={4} mt={6}>
-              {id > 0 && (
-                <TextInput
-                  size="xs" label="Imię (opcjonalnie)" description="Zapisuje się też w eksportowanym projekcie" maxLength={NAME_LENGTH} placeholder={`Osoba ${id}`}
-                  value={p.people.find((o) => o.id === id)?.name ?? ''} onChange={(e) => p.updatePerson(id, { name: e.currentTarget.value })}
-                />
-              )}
-              {!blocked && <PartRows q={q} />}
-              {!blocked && q.level < 4 && q.frontDelayMs >= SHIFT_NOTICE_MS && (
-                <Text size="xs" c="dimmed">Część dźwięków z przodu słychać z bliższego głośnika.</Text>
-              )}
-            </Stack>
-          </Collapse>
+    <Section
+      title="Jak słychać"
+      aside={p.people.length > 0 && (
+        <Switch size="xs" labelPosition="left" label="Osoby na planie" checked={p.showPeople}
+          onChange={(e) => p.patch({ showPeople: e.currentTarget.checked })} />
+      )}
+    >
+      {main && <MainSeat seat={main} open={open === 0} onToggle={() => toggle(0)} />}
+      {others.length > 0 && (
+        <div className="seat-list">
+          {others.map((s) => <SeatRow key={s.id} seat={s} open={open === s.id} onToggle={() => toggle(s.id)} />)}
         </div>
-      ))}
-      <Button variant="default" leftSection={<IconUserPlus size={18} />} disabled={p.people.length >= MAX_PEOPLE} onClick={() => { p.addPerson(); p.patch({ showPeople: true }) }}>Dodaj osobę</Button>
-      <Text size="xs" c="dimmed">
+      )}
+      <Button
+        variant="default" fullWidth mt="sm" leftSection={<IconUserPlus size={17} />} disabled={p.people.length >= MAX_PEOPLE}
+        onClick={() => { p.addPerson(); p.patch({ showPeople: true }) }}
+      >Dodaj osobę</Button>
+      <Text size="xs" c="dimmed" mt={6}>
         {p.people.length > 0 ? 'Przeciągnij osobę na planie tam, gdzie siedzi. ' : 'Dodaj domowników, aby sprawdzić ich miejsca. '}
         Liczymy tylko geometrię, bez basu i odbić.
       </Text>
-    </Stack>
+    </Section>
+  )
+}
+
+function MainSeat({ seat, open, onToggle }: { seat: SeatResult; open: boolean; onToggle: () => void }) {
+  const { q, hint, blocked } = seat
+  return (
+    <div className="seat-hero">
+      <div className="seat-hero-top">
+        <LevelMeter level={blocked ? null : q.level} size="lg" />
+        <div>
+          <div className="seat-hero-name">Główne miejsce</div>
+          <div className="seat-hero-level">{blocked ? 'Za ścianą' : LEVEL_NAME[q.level]}</div>
+        </div>
+      </div>
+      <Text size="sm">{blocked ? 'To miejsce jest za ścianą, więc go nie oceniamy.' : reason(q)}</Text>
+      {hint && <Text size="sm" className="hint-text">{hint}</Text>}
+      {!blocked && <Details q={q} open={open} onToggle={onToggle} />}
+    </div>
+  )
+}
+
+function SeatRow({ seat, open, onToggle }: { seat: SeatResult; open: boolean; onToggle: () => void }) {
+  const p = useProject()
+  const { id, name, q, hint, blocked } = seat
+  return (
+    <div className="seat" data-open={open || undefined}>
+      <div className="seat-head">
+        <UnstyledButton className="seat-toggle" onClick={onToggle} aria-expanded={open}>
+          <LevelMeter level={blocked ? null : q.level} />
+          <span className="seat-name">{name}</span>
+          <span className="seat-level">{blocked ? 'za ścianą' : LEVEL_NAME[q.level]}</span>
+          <IconChevronDown size={16} className="chevron" data-open={open || undefined} />
+        </UnstyledButton>
+      </div>
+      {!blocked && q.level < 4 && <Text size="sm" className="seat-reason">{reason(q)}</Text>}
+      {hint && <Text size="sm" className="hint-text">{hint}</Text>}
+      <Collapse expanded={open}>
+        <div className="seat-more">
+          <Group gap="xs" align="end" wrap="nowrap">
+            <TextInput
+              size="xs" style={{ flex: 1 }} label="Imię" maxLength={NAME_LENGTH} placeholder={`Osoba ${id}`}
+              value={p.people.find((o) => o.id === id)?.name ?? ''} onChange={(e) => p.updatePerson(id, { name: e.currentTarget.value })}
+            />
+            <ActionIcon variant="subtle" color="red" size="lg" aria-label={`Usuń: ${name}`} onClick={() => p.removePerson(id)}><IconTrash size={17} /></ActionIcon>
+          </Group>
+          {!blocked && <PartRows q={q} />}
+          {!blocked && q.level < 4 && q.frontDelayMs >= SHIFT_NOTICE_MS && (
+            <Text size="xs" c="dimmed">Część dźwięków z przodu słychać z bliższego głośnika.</Text>
+          )}
+        </div>
+      </Collapse>
+    </div>
+  )
+}
+
+function Details({ q, open, onToggle }: { q: Quality; open: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <UnstyledButton className="more-link" onClick={onToggle} aria-expanded={open}>
+        {open ? 'Ukryj szczegóły' : 'Szczegóły oceny'}
+        <IconChevronDown size={14} className="chevron" data-open={open || undefined} />
+      </UnstyledButton>
+      <Collapse expanded={open}>
+        <PartRows q={q} />
+        {q.level < 4 && q.frontDelayMs >= SHIFT_NOTICE_MS && (
+          <Text size="xs" c="dimmed" mt={4}>Część dźwięków z przodu słychać z bliższego głośnika.</Text>
+        )}
+      </Collapse>
+    </>
   )
 }

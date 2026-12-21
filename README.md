@@ -12,12 +12,12 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 
 ## Co potrafi
 
-- **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem.
+- **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem. Nie masz rzutu? Narysuj ściany na pustym arkuszu i wpisz ich długości z klawiatury.
 - **Pilnuje kątów Dolby.** Głośnika nie da się wysunąć poza zalecany zakres, a podczas przeciągania widać dozwolony obszar.
 - **Pokazuje, gdzie usiąść.** Mapa z czterema poziomami zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
 - **Sprawdza miejsca całej rodziny.** Dodaj domowników na planie, a program powie, jak słyszy każdy z nich, dlaczego i co poprawić.
 - **Zna Twoje ściany.** Zaznacz je na planie, a program dosunie głośniki do pokoju, ostrzeże, gdy któryś wypadnie za ścianą, i przytnie mapę.
-- **Daje wymiary do montażu.** Odległości od ścian widać przy każdym głośniku, a miarką zmierzysz resztę.
+- **Daje wymiary do montażu.** Długość widać na każdej ścianie, a odległości od ścian przy każdym głośniku i telewizorze. Miarką zmierzysz resztę.
 - **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
 - **Zapisuje projekt do pliku.** Wyeksportujesz plan razem z układem i otworzysz go na innym komputerze albo wyślesz komuś do sprawdzenia.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
@@ -26,10 +26,10 @@ Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1
 
 ## Jak zacząć
 
-1. Wczytaj plan (albo wyeksportowany projekt) i podaj wysokość pomieszczenia.
-2. Zaznacz na planie znany wymiar i wpisz jego długość.
-3. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
-4. Jeśli chcesz, zaznacz ściany.
+1. Wczytaj rzut (albo wyeksportowany projekt). Bez rzutu kliknij „Zacznij bez rzutu” i przejdź od razu do punktu 3.
+2. Zaznacz na rzucie znany wymiar i wpisz jego długość.
+3. Narysuj ściany i podaj wysokość pokoju. Ścianę kończysz kliknięciem albo wskazujesz myszą kierunek, wpisujesz długość w centymetrach i naciskasz Enter. Gotową ścianę możesz przeciągnąć, a zamknięty pokój pokazuje swoją powierzchnię. Możesz też dodać meble i ustawić ich wymiary.
+4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oba możesz potem przeciągnąć.
 5. Wybierz układ i dopasuj głośniki do swojego pokoju.
 6. Dodaj osoby, które oglądają z Tobą, i przeciągnij je na ich miejsca.
 
@@ -67,6 +67,8 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/acoustics/model.ts` – ocena jakości odsłuchu
 - `src/acoustics/reflection.ts` – odbicie od sufitu dla głośników Dolby Atmos Enabled
 - `src/acoustics/seats.ts` – miejsca osób: opis oceny i podpowiedzi
+- `src/furniture.ts` – meble: odstępy od ścian, dosuwanie i zmiana wymiarów
+- `src/blankPlan.ts` – pusty arkusz dla projektów bez rzutu
 - `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs
 - `src/agent/` – API dla agentów AI; zasady w [docs/agent-api.md](docs/agent-api.md)

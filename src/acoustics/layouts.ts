@@ -25,6 +25,11 @@ interface Base {
 export interface BedDef extends Base {
   kind: 'bed'
   azimuth: AngleRange
+  /**
+   * Tylko głośnik centralny: o ile stopni od osi można go odsunąć, żeby stanął przed telewizorem wiszącym z boku.
+   * Dolby podaje 0°, więc odsunięcie obniża dokładność obrazu (model.ts) i daje uwagę center-off-axis.
+   */
+  offset?: number
 }
 /** Głośnik sufitowy: kąt w rzucie bocznym; 0° = przód, 90° = nad głową, 180° = tył. */
 export interface TopDef extends Base {
@@ -59,7 +64,7 @@ const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
 const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
 
 const BED_5_1: SpeakerDef[] = [
-  { kind: 'bed', id: 'C', label: 'C', name: 'Centralny', side: 0, azimuth: { min: 0, ideal: 0, max: 0 } },
+  { kind: 'bed', id: 'C', label: 'C', name: 'Centralny', side: 0, azimuth: { min: 0, ideal: 0, max: 0 }, offset: FRONT.min },
   { kind: 'bed', id: 'L', label: 'L', name: 'Przedni lewy', side: -1, mirror: 'R', azimuth: FRONT },
   { kind: 'bed', id: 'R', label: 'R', name: 'Przedni prawy', side: 1, mirror: 'L', azimuth: FRONT },
   { kind: 'bed', id: 'Ls', label: 'Ls', name: 'Surround lewy', side: -1, mirror: 'Rs', azimuth: SURROUND },

@@ -3,8 +3,9 @@ import { getLayout, LAYOUTS, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
-import { isBlocked, wallDistances, wallLength } from '../acoustics/walls'
-import { analyzeDesign, type Warning } from '../analysis'
+import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
+import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
+import { analyzeDesign, roomArea, tvWallDistances, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
 import { lengthM, resolveMeasure, type Anchor, type WallLine } from '../measures'
 import type { ImportedPlan } from '../planImport'
@@ -22,7 +23,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '1.1.0'
+export const API_VERSION = '2.3.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -66,7 +67,7 @@ const needScale = (p: Project) => pxPerM(p) ?? fail('Brak skali. Najpierw atmos.
 const needListener = (p: Project) => p.listener ?? fail('Brak miejsca odsłuchu. Najpierw atmos.tv.set(tv, listener).')
 const needLayout = (p: Project) =>
   (p.layoutId ? getLayout(p.layoutId) : undefined) ?? fail(`Nie wybrano układu. Najpierw atmos.layout.select(id), id: ${LAYOUTS.map((l) => l.id).join(', ')}.`)
-const needPlan = (p: Project) => p.plan ?? fail('Brak planu. Najpierw atmos.project.open(...) albo atmos.plan.load(...).')
+const needPlan = (p: Project) => p.plan ?? fail('Brak planu. Najpierw atmos.project.open(...), atmos.plan.load(...) albo atmos.plan.blank() (pusty arkusz).')
 
 /** Punkt wejściowy w dowolnym układzie -> piksele planu. */
 function toPx(v: unknown, what = 'punkt'): Point {
@@ -123,7 +124,12 @@ const qualityOut = (q: Quality) => ({
 })
 
 const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
-  'off-tv': (w: { deg: number }) => `Układ jest odwrócony od telewizora o ${r(w.deg, 0)}°. Popraw: atmos.layout.alignToTv().`,
+  'off-tv': (w: { deg: number }) =>
+    `Telewizor jest ${r(w.deg, 0)}° w bok od osi układu. To zwykle znak, że nie wisi na wprost miejsca albo układ obrócono. ` +
+    "Czy głos słychać przy obrazie, mówi część oceny dialog; poprawia ją przesunięcie C przed ekran: atmos.speakers.move('C', atmos.state().tv.at). " +
+    'Oś obróconego układu wraca do ścian przez atmos.layout.alignToRoom().',
+  'center-off-axis': (w: { deg: number }) =>
+    `Głośnik centralny stoi ${r(w.deg, 0)}° od osi układu (Dolby: 0°). Przed ekranem trzyma dialogi przy obrazie, ale przejścia dźwięku między L, C i R są nierówne, a obszar najdokładniejszego obrazu (sweetSpot) nie obejmuje głównego miejsca.`,
   'low-ceiling': (w: { minCeiling: number }) => `Sufit jest nisko; Dolby zaleca głośniki sufitowe co najmniej ${r(w.minCeiling, 2)} m nad podłogą.`,
   'tops-misaligned': () => 'Głośniki sufitowe odbiegają o ponad 30 cm od linii przednich L/R (karty Dolby stawiają je w jednej linii).',
   'tops-off-axis': (w: { speakers: string[] }) => `${w.speakers.join(', ')}: słuchacz ponad 45° od osi głośnika; potrzebne modele z regulowanym przetwornikiem.`,
@@ -250,9 +256,9 @@ function status() {
   const p = S()
   const scale = pxPerM(p)
   const next =
-    !p.plan ? "atmos.project.open(źródło) albo atmos.plan.load(źródło)"
+    !p.plan ? "atmos.project.open(źródło) albo atmos.plan.load(źródło); bez rzutu: atmos.plan.blank()"
     : !scale ? 'atmos.scale.set(a, b, cm) – odcinek o znanej długości na planie (piksele)'
-    : !p.tv || !p.listener ? 'atmos.tv.set(tv, listener) – środek telewizora i główne miejsce'
+    : !p.tv || !p.listener ? `${p.walls.length ? '' : 'atmos.walls.add(punkty, {closed: true}) – ściany (można pominąć), potem '}atmos.tv.set(tv, listener) – środek telewizora i główne miejsce`
     : !p.layoutId ? `atmos.layout.select(id) albo atmos.compare() – układy: ${LAYOUTS.map((l) => l.id).join(', ')}`
     : 'atmos.evaluate(), atmos.speakers.move(...), atmos.map()'
   return {
@@ -266,33 +272,49 @@ function state() {
   const p = S()
   const scale = pxPerM(p)
   const pts = p.walls.flatMap((w) => w.points)
+  const area = roomArea(p)
   return {
     apiVersion: API_VERSION,
     fileName: p.fileName,
     step: p.step,
     plan: p.plan ? {
-      widthPx: p.plan.width, heightPx: p.plan.height,
+      widthPx: p.plan.width, heightPx: p.plan.height, blank: Boolean(p.plan.blank),
       ...(scale ? { widthM: r(p.plan.width / scale), heightM: r(p.plan.height / scale) } : {}),
     } : null,
-    room: { ceiling: p.ceiling, ear: p.ear, heightAboveEars: r(heightAboveEars(p.ceiling, p.ear)) },
+    room: { ceiling: p.ceiling, ear: p.ear, heightAboveEars: r(heightAboveEars(p.ceiling, p.ear)), area: area === null ? null : r(area, 2) },
     scale: p.ruler && p.rulerCm ? { a: { px: r(p.ruler.a.x, 1), py: r(p.ruler.a.y, 1) }, b: { px: r(p.ruler.b.x, 1), py: r(p.ruler.b.y, 1) }, cm: p.rulerCm, pxPerM: scale && r(scale, 4) } : null,
-    tv: p.tv ? { at: out(p.tv), inches: p.tvInches, distance: p.listener && scale ? r(Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale) : null } : null,
+    tv: p.tv ? {
+      at: out(p.tv), inches: p.tvInches, distance: p.listener && scale ? r(Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale) : null,
+      walls: tvWallDistances(p).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) })),
+    } : null,
     listener: p.listener ? out(p.listener) : null,
     heading: p.listener ? {
       deg: planDeg(systemHeading(p)),
       toTvDeg: p.tv ? planDeg(Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : null,
       rotationSteps: p.rotation,
     } : null,
+    viewRotation: p.viewRotation,
     walls: p.walls.map((w) => ({ id: w.id, points: w.points.map((q) => out(q)), length: scale ? r(wallLength(w) / scale) : null })),
     wallBounds: pts.length && scale ? {
       minX: r(Math.min(...pts.map((q) => q.x)) / scale), minY: r(Math.min(...pts.map((q) => q.y)) / scale),
       maxX: r(Math.max(...pts.map((q) => q.x)) / scale), maxY: r(Math.max(...pts.map((q) => q.y)) / scale),
     } : null,
+    furniture: furnitureOut(),
     people: p.people.map((o) => ({ id: o.id, name: personName(o), at: out(o.at) })),
     layout: p.layoutId,
     options: options(),
     measures: measuresOut(),
   }
+}
+
+function furnitureOut() {
+  const p = S()
+  const k = pxPerM(p)
+  if (!k) return []
+  return p.furniture.map((f) => ({
+    id: f.id, name: furnitureName(f), at: out(f.at), width: r(f.width / k), depth: r(f.depth / k),
+    walls: furnitureGaps(f, p.walls).map((g) => ({ side: g.side, distance: r(g.distance / k) })),
+  }))
 }
 
 const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated'] as const
@@ -317,7 +339,7 @@ function speakerTarget(def: SpeakerDef, v: unknown): { fwd: number; right: numbe
   const cur = p.placements[def.id]
   if (isObj(v) && ('azimuth' in v || 'distance' in v)) {
     if (def.kind !== 'bed' || cur?.kind !== 'bed') return fail(`${def.id}: {azimuth, distance} działa tylko dla głośników na wysokości uszu. Ten głośnik: ${def.kind}.`)
-    const az = 'azimuth' in v ? Math.abs(range(v.azimuth, -180, 180, 'azimuth')) * (def.side || 1) : cur.azimuth
+    const az = 'azimuth' in v ? (def.side ? Math.abs(range(v.azimuth, -180, 180, 'azimuth')) * def.side : range(v.azimuth, -180, 180, 'azimuth')) : cur.azimuth
     const dist = 'distance' in v ? range(v.distance, 0, 50, 'distance') : cur.distance
     return { fwd: dist * Math.cos(toRad(az)), right: dist * Math.sin(toRad(az)) }
   }
@@ -421,7 +443,7 @@ export function createApi(env: Env) {
   section = 'ogólne'
   def('help', '(polecenie|grupa|temat?)', 'Ten opis; z argumentem szczegóły polecenia, grupy lub tematu.', (topic?: string) => help(topic))
   def('status', '()', 'Co jest już ustawione i jakie polecenie wywołać dalej.', status)
-  def('state', '()', 'Cały projekt w metrach: plan, pomieszczenie, telewizor, słuchacz, ściany, osoby, opcje, miarki.', state)
+  def('state', '()', 'Cały projekt w metrach: plan, pomieszczenie, telewizor, słuchacz, ściany, meble, osoby, opcje, miarki.', state)
   def('convert', '(punkt)', 'Punkt w każdym układzie naraz: {x,y} m planu, {fwd,right} m od słuchacza, px obrazu.', (v: unknown) => out(toPx(v), true))
   def('distance', '(a, b)', "Odległość [m] między punktami; a i b: id głośnika, 'listener', 'tv', {person: id} albo punkt.", (a: unknown, b: unknown) => {
     const [pa, pb] = [refPx(a), refPx(b)]
@@ -454,11 +476,17 @@ export function createApi(env: Env) {
     asOneStep(() => S().setPlan(plan, fileName))
     return { ...status(), pages: plan.pages, widthPx: plan.width, heightPx: plan.height }
   }, 'Nowy plan zastępuje bieżący projekt (ustawienia wracają do domyślnych, zostaje wysokość sufitu, uszu i rozmiar TV).')
+  def('plan.blank', '()', 'Nowy projekt bez rzutu: pusty arkusz 20 × 20 m z gotową skalą, na którym rysujesz ściany (walls.add). Działa też w Node.', () => {
+    asOneStep(() => S().startBlank())
+    return { ...status(), widthPx: S().plan!.width, heightPx: S().plan!.height }
+  }, 'Dla operatora, który nie ma planu; rzut (plan.load) jest dokładniejszy. Zastępuje bieżący projekt tak jak plan.load, więc najpierw project.save(). ' +
+    'Skala jest stała (scale.set nie działa), {x,y} liczysz w metrach od lewego górnego rogu arkusza. Rysuj w środku arkusza, np. pokój 5 × 4 m: ' +
+    'atmos.walls.add([{x:7,y:8},{x:12,y:8},{x:12,y:12},{x:7,y:12}], {closed: true}).')
   def('plan.info', '()', 'Rozmiar planu w pikselach i metrach oraz skala.', () => {
     const p = S()
     const plan = needPlan(p)
     const k = pxPerM(p)
-    return { fileName: p.fileName, widthPx: plan.width, heightPx: plan.height, pxPerM: k && r(k, 4), widthM: k && r(plan.width / k), heightM: k && r(plan.height / k) }
+    return { fileName: p.fileName, blank: Boolean(plan.blank), widthPx: plan.width, heightPx: plan.height, pxPerM: k && r(k, 4), widthM: k && r(plan.width / k), heightM: k && r(plan.height / k) }
   })
   def('plan.save', '(ścieżka)', 'Tylko Node: zapisuje obraz planu (PNG/JPEG) na dysk, żeby go obejrzeć.', async (target: string) => {
     if (!env.savePlan) return fail('plan.save działa tylko w Node. W przeglądarce zrób zrzut ekranu.')
@@ -477,7 +505,7 @@ export function createApi(env: Env) {
   }), 'Głośniki trzymają kąty Dolby, więc zmiana wysokości przesuwa w rzucie głośniki sufitowe.')
   def('scale.set', '(a, b, cm) | ({pxPerM})', 'Skala: odcinek a–b na planie {px,py} o długości cm albo wprost piksele na metr.', change((a: unknown, b?: unknown, cm?: number) => {
     const p = S()
-    needPlan(p)
+    if (needPlan(p).blank) fail('scale.set: pusty arkusz ma stałą skalę. Wymiary pokoju podaj w metrach przez atmos.walls.add(...).')
     if (isObj(a) && isNum(a.pxPerM) && b === undefined) {
       const k = range(a.pxPerM, 0.01, 100000, 'pxPerM')
       p.setRuler({ a: { x: 0, y: 0 }, b: { x: k, y: 0 } }, 100)
@@ -489,13 +517,23 @@ export function createApi(env: Env) {
     }
     return { pxPerM: r(pxPerM(S())!, 4) }
   }), 'Zmiana skali przywraca zalecane ustawienie głośników (odległości w metrach się zmieniły).')
-  def('tv.set', '(tv, listener)', 'Środek telewizora i główne miejsce odsłuchu; układ patrzy na telewizor.', change((tv: unknown, listener: unknown) => {
+  def('tv.set', "(tv, listener, {axis?})", 'Środek telewizora i główne miejsce odsłuchu; oś układu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu).', change((tv: unknown, listener: unknown, o?: { axis?: unknown }) => {
+    const axis = o?.axis ?? 'room'
+    if (axis !== 'room' && axis !== 'tv') return fail("tv.set: axis to 'room' (domyślnie, oś w pionie albo poziomie rzutu) albo 'tv' (dokładnie na telewizor).")
     const [a, b] = [toPx(tv, 'punkt telewizora'), toPx(listener, 'punkt słuchacza')]
     if (Math.hypot(a.x - b.x, a.y - b.y) < 1) fail('Telewizor i słuchacz nie mogą być w tym samym miejscu.')
-    S().setView(a, b)
-    if (S().step === 'tv') stepTo('walls')
+    S().setView(a, b, axis)
+    if (S().step === 'tv') stepTo('design')
     return { tv: state().tv, listener: state().listener, heading: state().heading }
-  }), `Zeruje obrót układu i przywraca zalecane ustawienie głośników. ${POINT_HELP} Uwaga: {fwd,right} liczy się od starego miejsca odsłuchu.`)
+  }), 'Jak w interfejsie (dwa kliknięcia: telewizor, potem miejsce): oś układu to kierunek miejsce→telewizor zaokrąglony do pionu albo poziomu ' +
+    'obrazu planu, więc zestaw stoi symetrycznie względem ścian, także gdy telewizor nie wisi na wprost kanapy (ściany pokoju muszą być na rzucie pionowe i poziome). Telewizor i miejsce zostają dokładnie tam, gdzie je podano; ' +
+    "kąt między głosem z C a ekranem ocenia część dialog, a odchyłkę osi od telewizora uwaga off-tv (heading.toTvDeg w state()). {axis: 'tv'} kieruje układ dokładnie na telewizor (jak layout.alignToTv). " +
+    `Zeruje obrót układu i przywraca zalecane ustawienie głośników. ${POINT_HELP} Uwaga: {fwd,right} liczy się od starego miejsca odsłuchu.`)
+  def('tv.move', '(punkt)', 'Przesuwa telewizor bez zmiany miejsca i ustawienia głośników względem miejsca.', change((v: unknown) => {
+    needListener(S())
+    S().moveView({ tv: toPx(v, 'punkt telewizora') })
+    return { tv: state().tv, heading: state().heading }
+  }), `Jak przeciąganie telewizora w kroku tv. Oś idąca równo z rzutem przestawia się, gdy telewizor trafi na inną ścianę; wtedy głośniki obracają się razem z nią. ${POINT_HELP}`)
   def('tv.size', '(cale)', 'Przekątna telewizora (20–200″); tylko do rysowania ekranu.', change((inches: number) => {
     S().patch({ tvInches: range(inches, 20, 200, 'cale') })
     return { inches: S().tvInches }
@@ -521,6 +559,14 @@ export function createApi(env: Env) {
     S().removeWall(id)
     return state().walls
   }))
+  def('walls.move', '(id, odcinek, punkt)', 'Przesuwa odcinek ściany prostopadle do niego, tak żeby przechodził przez punkt; sąsiednie ściany się dopasowują.', change((id: number, index: number, v: unknown) => {
+    const wall = S().walls.find((w) => w.id === id) ?? fail(`Nie ma ściany ${id}.`)
+    const [a, b] = [wall.points[index], wall.points[index + 1]]
+    if (!Number.isInteger(index) || !a || !b) return fail(`walls.move: odcinek to liczba 0–${wall.points.length - 2}.`)
+    const [to, n] = [toPx(v, 'punkt na nowej linii ściany'), wallNormal(a, b)]
+    S().moveWall(id, index, (to.x - a.x) * n.x + (to.y - a.y) * n.y)
+    return { wall: state().walls.find((w) => w.id === id), area: state().room.area }
+  }), `Odcinek n łączy points[n] i points[n+1] z walls.list() (od 0). Powierzchnia pokoju: state().room.area [m²], null, gdy ściany się nie zamykają. Głośniki zostają na miejscu; dosuwa je speakers.fit(). ${POINT_HELP}`)
   def('walls.clear', '()', 'Usuwa wszystkie ściany.', change(() => { S().patch({ walls: [], activeWall: null, hoverWall: null }); return [] }))
   def('walls.distances', '(punkt)', 'Odległości prostopadłe od punktu do najbliższej ściany i najbliższej w innym kierunku.', (v: unknown) => {
     const p = S()
@@ -528,6 +574,53 @@ export function createApi(env: Env) {
     const at = planToLocal(toPx(v), needListener(p), systemHeading(p), k)
     return wallDistances(at, wallSegments(p)).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) }))
   })
+
+  // --- meble ---
+  section = 'meble'
+  const furnitureOf = (id: number) => S().furniture.find((f) => f.id === id) ?? fail(`Nie ma mebla ${id}.`)
+  const oneFurniture = (id: number) => furnitureOut().find((f) => f.id === id)
+  const sizeOf = (o: { width?: unknown; depth?: unknown }) => ({
+    ...(o.width === undefined ? {} : { width: range(o.width, FURNITURE_MIN, FURNITURE_MAX, 'width') }),
+    ...(o.depth === undefined ? {} : { depth: range(o.depth, FURNITURE_MIN, FURNITURE_MAX, 'depth') }),
+  })
+  def('furniture.list', '()', 'Meble: środek, wymiary [m] i odstępy boków od ścian.', furnitureOut,
+    'Prostokąty równoległe do krawędzi planu: width wzdłuż osi x, depth wzdłuż osi y. walls: odstęp od boku (left, right, top, bottom na planie) do ściany naprzeciw; boku bez ściany nie ma na liście. ' +
+    'Meble nie wpływają na oceny: pokazują tylko, gdzie nie ma miejsca na głośnik lub fotel.')
+  def('furniture.add', '(punkt?, {name?, width?, depth?})', `Dodaje mebel (do ${MAX_FURNITURE}); punkt = środek, bez niego środek pokoju; domyślnie 1 × 1 m.`, change((v?: unknown, o?: { name?: unknown; width?: unknown; depth?: unknown }) => {
+    needScale(S())
+    if (S().furniture.length >= MAX_FURNITURE) fail(`Najwyżej ${MAX_FURNITURE} mebli.`)
+    const size = sizeOf(o ?? {})
+    S().addFurniture(v === undefined || v === null ? undefined : toPx(v, 'środek mebla'))
+    const { id } = S().furniture.at(-1)!
+    // Najpierw wymiary wokół podanego środka: nowy mebel nie trzyma się jeszcze żadnej ściany.
+    const k = needScale(S())
+    S().updateFurniture(id, {
+      ...(size.width === undefined ? {} : { width: size.width * k }), ...(size.depth === undefined ? {} : { depth: size.depth * k }),
+      ...(typeof o?.name === 'string' ? { name: o.name.slice(0, NAME_LENGTH) } : {}),
+    })
+    return oneFurniture(id)
+  }), POINT_HELP)
+  def('furniture.move', '(id, punkt)', 'Przesuwa mebel; punkt = nowy środek.', change((id: number, v: unknown) => {
+    furnitureOf(id)
+    S().updateFurniture(id, { at: toPx(v, 'środek mebla') })
+    return oneFurniture(id)
+  }), POINT_HELP)
+  def('furniture.resize', '(id, {width?, depth?})', `Zmienia wymiary mebla (${FURNITURE_MIN}–${FURNITURE_MAX} m). Bok stojący przy ścianie przy niej zostaje, poza tym zostaje środek.`, change((id: number, o: { width?: unknown; depth?: unknown }) => {
+    furnitureOf(id)
+    if (!isObj(o)) fail('furniture.resize: podaj obiekt, np. {width: 2.2, depth: 0.9}.')
+    S().resizeFurniture(id, sizeOf(o))
+    return oneFurniture(id)
+  }))
+  def('furniture.rename', '(id, nazwa)', `Zmienia nazwę (do ${NAME_LENGTH} znaków; pusta = „Mebel N”).`, change((id: number, name: string) => {
+    furnitureOf(id)
+    S().updateFurniture(id, { name: String(name ?? '').slice(0, NAME_LENGTH) })
+    return oneFurniture(id)
+  }))
+  def('furniture.remove', '(id)', 'Usuwa mebel.', change((id: number) => {
+    furnitureOf(id)
+    S().removeFurniture(id)
+    return furnitureOut()
+  }))
 
   // --- układ i głośniki ---
   section = 'układ i głośniki'
@@ -561,19 +654,23 @@ export function createApi(env: Env) {
     showDesign()
     return speakersOut()
   }))
-  def('layout.rotate', '(kroki)', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie).', change((steps: number) => {
+  def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')
-    S().patch({ rotation: (((S().rotation + steps) % 8) + 8) % 8 })
+    if (o?.tv !== undefined && typeof o.tv !== 'boolean') fail('layout.rotate: tv to true albo false.')
+    S().rotateSystem(steps, o?.tv === true)
     return state().heading
-  }))
-  def('layout.alignToTv', '()', 'Kieruje układ dokładnie na telewizor (zeruje obrót).', change(() => { S().alignToTv(); return state().heading }))
+  }), 'Domyślnie telewizor zostaje na miejscu, a rotationSteps mówi, o ile układ jest od niego odwrócony. Z {tv: true} (tak działa „Obróć zestaw” w interfejsie, co 90°) ' +
+    'telewizor obraca się razem z układem wokół głównego miejsca: rotationSteps się nie zmienia, a kąt głosu do ekranu zostaje ten sam. Telewizor może wtedy wypaść za ścianą – sprawdź state().tv i popraw przez tv.set.')
+  def('layout.alignToTv', '()', 'Kieruje układ dokładnie na telewizor (zeruje obrót); oś przestaje iść równo z rzutem, jeśli miejsce nie jest na wprost ekranu.', change(() => { S().alignToTv(); return state().heading }))
+  def('layout.alignToRoom', '()', 'Ustawia oś układu w pionie albo poziomie rzutu, w stronę telewizora (zeruje obrót), tak jak tv.set.', change(() => { S().alignToRoom(); return state().heading }),
+    'Do projektów z osią skierowaną dokładnie na telewizor albo obróconą. Głośniki zachowują kąty i odległości względem miejsca; pozycje zalecane przywraca ponowne layout.select(id).')
   def('speakers.list', '()', 'Głośniki: pozycja, kąt Dolby i zakres, odległość 3D od uszu, opóźnienie, poziom, odległości od ścian.', speakersOut,
     'distance: od uszu słuchacza (3D). delayMs i trimDb: wartości startowe do amplitunera. angle: azymut (bed) albo elewacja (top) bez znaku strony. walls: do dwóch najbliższych ścian prostopadle.\n' +
     "Atmos Enabled (kind 'reflected'): at = przetwornik; distance = droga głośnik → sufit → uszy (tę wpisz w amplitunerze, tak zaleca Dolby); " +
     'angle = elewacja punktu odbicia w rzucie bocznym; reflection.height = przetwornik nad podłogą [m], reflection.ratioDb = o ile odbicie ' +
     'przewyższa w głównym miejscu dźwięk prosto z głośnika, reflection.ceilingPoint = punkt odbicia na suficie (tam sufit musi być twardy, bez paneli akustycznych).')
   def('speakers.move', '(id, cel)', 'Przesuwa głośnik; cel: punkt, {azimuth?, distance?} (bed) albo {elevation?, lateral?} (top).', change(moveSpeaker),
-    `Kąty są blokowane do zakresu Dolby jak przy przeciąganiu myszą: wynik mówi, czy cel został przycięty (clamped). Przy symetrii (domyślnie) para lustrzana i linia sufitowych przesuwają się razem – patrz alsoMoved. azimuth i lateral bez znaku: stronę wyznacza głośnik. Moduł Atmos Enabled przyjmuje tylko punkt i zostaje najwyżej ${ENABLED.hostMax} m od swojego głośnika (host); przy options enabledIntegrated (domyślnie) stoi na nim na stałe (clamped), a przesunięcie hosta przenosi moduł – też w alsoMoved. ${POINT_HELP}`)
+    `Kąty są blokowane do zakresu Dolby jak przy przeciąganiu myszą: wynik mówi, czy cel został przycięty (clamped). Przy symetrii (domyślnie) para lustrzana i linia sufitowych przesuwają się razem – patrz alsoMoved. azimuth i lateral bez znaku: stronę wyznacza głośnik. Wyjątek: C można odsunąć od osi do 22° w każdą stronę, żeby stanął przed telewizorem wiszącym z boku (azimuth ze znakiem, dodatni = w prawo; najprościej speakers.move('C', atmos.state().tv.at)); Dolby podaje dla C 0°, więc odsunięcie zmniejsza sweetSpot, a powyżej 10° daje uwagę center-off-axis. Moduł Atmos Enabled przyjmuje tylko punkt i zostaje najwyżej ${ENABLED.hostMax} m od swojego głośnika (host); przy options enabledIntegrated (domyślnie) stoi na nim na stałe (clamped), a przesunięcie hosta przenosi moduł – też w alsoMoved. ${POINT_HELP}`)
   def('speakers.place', '({id: cel, ...})', 'Kilka ruchów naraz (po kolei, jeden krok historii).', change((targets: Record<string, unknown>) => {
     if (!isObj(targets)) fail('speakers.place: podaj obiekt {id: cel}.')
     return Object.entries(targets).map(([id, t]) => {
@@ -688,11 +785,18 @@ export function createApi(env: Env) {
 
   // --- interfejs ---
   section = 'interfejs'
-  def('ui.goto', `(krok)`, `Przełącza krok kreatora widoczny dla operatora: ${STEPS.join(', ')}.`, change((step: Step) => {
+  def('ui.goto', `(krok)`, `Przełącza krok kreatora widoczny dla operatora: ${STEPS.join(', ')}.`, change((name: Step | 'height') => {
+    const step = name === 'height' ? 'walls' : name
     if (!STEPS.includes(step)) fail(`Nieznany krok "${step}". Kroki: ${STEPS.join(', ')}.`)
     stepTo(step)
     return { step: S().step }
-  }), 'Krok, dla którego brakuje danych, jest cofany do ostatniego możliwego.')
+  }), 'Krok, dla którego brakuje danych, jest cofany do ostatniego możliwego. Wysokość pokoju ustawia się w kroku walls; dawna nazwa height też do niego prowadzi. Na pustym arkuszu (plan.blank) nie ma kroku scale.')
+  def('view.rotate', '(kroki)', 'Obraca widok rzutu u operatora o kroki × 90° (dodatnie = zgodnie z ruchem wskazówek zegara); zwraca {viewRotation}.', change((steps: number) => {
+    if (!Number.isInteger(steps)) fail('view.rotate: podaj liczbę całkowitą kroków po 90°.')
+    S().rotateView(steps)
+    return { viewRotation: S().viewRotation }
+  }), 'Tylko widok (np. telewizor u góry ekranu): nie zmienia pozycji, ocen, osi układu ani współrzędnych w API ({x,y} nadal liczone od lewego górnego rogu obrazu planu). ' +
+    'viewRotation 0–3 to ćwiartki; zapisuje się w pliku projektu, ale nie jest krokiem historii (undo go nie cofa).')
 
   // ---------- help ----------
   const sections = [...new Set(commands.map((c) => c.section))]

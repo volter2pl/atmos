@@ -9,9 +9,10 @@ const project: Project = {
   ...initial, step: 'design', fileName: 'Mój salon.pdf', ceiling: 2.75, tvInches: 85,
   plan: { blob: new Blob([bytes], { type: 'image/png' }), width: 4000, height: 2800, pages: 1 },
   ruler: { a: { x: 0, y: 0 }, b: { x: 300, y: 0 } }, rulerCm: 300, tv: { x: 900, y: 500 }, listener: { x: 500, y: 500 },
-  heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, tvFollows: true, showPeople: false,
+  heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, tvFollows: true, showPeople: false, viewRotation: 2,
   walls: [{ id: 2, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }],
   measures: [{ id: 1, a: { speaker: 'L' }, b: { point: { x: 5, y: 0 }, wall: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }, axis: 'wall' }],
+  furniture: [{ id: 1, name: 'Kanapa', at: { x: 500, y: 520 }, width: 220, depth: 90 }],
   people: [{ id: 1, name: 'Ania', at: { x: 420, y: 500 } }, { id: 3, name: '', at: { x: 580, y: 500 } }],
 }
 const edited = async (f: (d: any) => void) => {
@@ -35,6 +36,9 @@ describe('plik projektu', () => {
   it('odrzuca obce, uszkodzone i nowsze pliki', async () => {
     for (const t of ['', 'x', '[]', 'null', '{"a":1}']) expect(() => parseProject(t)).toThrow(ProjectFileError)
     await expect(edited((d) => { d.version = 99 })).rejects.toThrow(/nowszej wersji/)
+    expect((await edited((d) => { delete d.settings.viewRotation })).viewRotation).toBe(0)
+    expect((await edited((d) => { d.settings.viewRotation = 7 })).viewRotation).toBe(0)
+    expect((await edited((d) => { d.settings.viewRotation = -1 })).viewRotation).toBe(3)
     await expect(edited((d) => { d.plan.data = '***' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { d.plan.type = 'image/svg+xml' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { delete d.settings })).rejects.toThrow(ProjectFileError)
@@ -49,6 +53,11 @@ describe('plik projektu', () => {
     })
     expect(p.people).toEqual([{ id: 1, name: 'x'.repeat(30), at: { x: 1, y: 2 } }, { id: 2, name: '', at: { x: 5, y: 6 } }])
     expect((await edited((d) => { d.settings.people = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: '', at: { x: i, y: 0 } })) })).people).toHaveLength(12)
+  })
+  it('otwiera starsze pliki bez mebli i odrzuca błędne meble', async () => {
+    expect((await edited((d) => { delete d.settings.furniture })).furniture).toEqual([])
+    const bad = await edited((d) => { d.settings.furniture.push({ id: 1, at: { x: 1, y: 1 }, width: 5, depth: 5 }, { id: 2, at: { x: 1, y: 1 }, width: -5, depth: 5 }, null) })
+    expect(bad.furniture).toEqual(project.furniture)
   })
   it('nie pozwala wyjść poza kąty Dolby i zastępuje błędne wartości', async () => {
     const p = await edited((d) => {
@@ -67,6 +76,9 @@ describe('plik projektu', () => {
   it('otwiera niedokończony projekt na kroku, w którym brakuje danych', async () => {
     expect((await edited((d) => { d.settings.rulerCm = null })).step).toBe('scale')
     expect((await edited((d) => { d.settings.tv = null })).step).toBe('tv')
+    // Dawny osobny krok wysokości: dziś to część kroku pokoju.
+    expect((await edited((d) => { d.settings.step = 'height' })).step).toBe('walls')
+    expect((await edited((d) => { d.settings.step = 'height'; d.settings.rulerCm = null })).step).toBe('scale')
     expect((await edited((d) => { d.settings.step = 'import' })).step).toBe('design')
   })
   it('tworzy bezpieczną nazwę pliku', () => {

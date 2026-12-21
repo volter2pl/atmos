@@ -1,4 +1,5 @@
 import { snapOrtho, type Point } from './acoustics/geometry'
+import type { Wall } from './acoustics/walls'
 
 export type WallLine = [Point, Point]
 /** Koniec miarki: środek głośnika (miarka za nim podąża), punkt na ścianie albo dowolny punkt planu. */
@@ -17,7 +18,7 @@ export type SpeakerPoints = Record<string, Point>
 const dist2 = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 /** Najbliższy punkt odcinka ściany. */
-function project(p: Point, [a, b]: WallLine): Point {
+export function project(p: Point, [a, b]: WallLine): Point {
   const [dx, dy] = [b.x - a.x, b.y - a.y]
   const l2 = dx * dx + dy * dy
   const t = l2 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
@@ -86,3 +87,17 @@ export function resolveMeasure(m: Measure, speakers: SpeakerPoints): { a: Point;
 }
 
 export const lengthM = (r: { a: Point; b: Point }, pxPerM: number) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) / pxPerM
+
+/** Miarki po przesunięciu ścian: końce na ścianach i w narożnikach jadą razem z nimi. Obie listy mają te same linie i punkty. */
+export function carryMeasures(measures: Measure[], before: Wall[], after: Wall[]): Measure[] {
+  const corners = before.flatMap((w, i) => w.points.map((p, k) => ({ from: p, to: after[i].points[k] })))
+  const at = (p: Point) => corners.find((c) => dist2(c.from, p) < 0.01)?.to
+  const carry = (a: Anchor): Anchor => {
+    if (!('point' in a)) return a
+    if (!a.wall) return { point: at(a.point) ?? a.point }
+    const [p, q] = a.wall
+    const line: WallLine = [at(p) ?? p, at(q) ?? q]
+    return { point: project(a.point, line), wall: line }
+  }
+  return measures.map((m) => ({ ...m, a: carry(m.a), b: carry(m.b) }))
+}

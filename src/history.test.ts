@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { redo, revertToFile, undo, useHistory } from './history'
 import { differsFromFile, initial, useProject, type Project } from './store'
 
-const project = (): Project => ({ ...initial, plan: { blob: new Blob(), width: 100, height: 100, pages: 1 }, step: 'height', ceiling: 2.5 })
+const project = (): Project => ({ ...initial, plan: { blob: new Blob(), width: 100, height: 100, pages: 1 }, step: 'scale', ceiling: 2.5 })
 
 describe('historia zmian', () => {
   beforeEach(() => {
@@ -28,7 +28,7 @@ describe('historia zmian', () => {
 
   it('nowa zmiana po cofnięciu kasuje ponawianie, a krok kreatora nie jest zmianą', () => {
     const { patch } = useProject.getState()
-    patch({ step: 'scale' })
+    patch({ step: 'walls' })
     expect(useHistory.getState().past).toHaveLength(0)
     patch({ ceiling: 3 })
     undo()
@@ -37,12 +37,29 @@ describe('historia zmian', () => {
   })
 
   it('przywraca stan z pliku', () => {
-    useProject.getState().patch({ ceiling: 3, step: 'scale' })
+    useProject.getState().patch({ ceiling: 3, step: 'walls' })
     expect(differsFromFile(useProject.getState())).toBe(true)
     revertToFile()
-    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, step: 'height' })
+    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, step: 'scale' })
     expect(differsFromFile(useProject.getState())).toBe(false)
     undo()
     expect(useProject.getState().ceiling).toBe(3)
+  })
+
+  it('obrót widoku nie jest krokiem historii ani zmianą względem pliku', () => {
+    const s = useProject.getState()
+    s.rotateView(1)
+    vi.advanceTimersByTime(1000)
+    expect(useHistory.getState().past).toHaveLength(0)
+    expect(differsFromFile(useProject.getState())).toBe(false)
+    s.patch({ ceiling: 2.9 })
+    vi.advanceTimersByTime(1000)
+    undo()
+    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, viewRotation: 1 })
+    useProject.getState().patch({ ceiling: 3 })
+    revertToFile()
+    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, viewRotation: 1 })
+    s.rotateView(-2)
+    expect(useProject.getState().viewRotation).toBe(3)
   })
 })
