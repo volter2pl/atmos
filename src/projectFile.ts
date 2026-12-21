@@ -66,6 +66,7 @@ export function parseProject(text: string): Project {
     listener: point(s.listener),
     heading: num(s.heading, -100, 100) ?? 0,
     rotation: (((Math.round(num(s.rotation, -8, 8) ?? 0) % 8) + 8) % 8),
+    viewRotation: (((Math.round(num(s.viewRotation, -4, 4) ?? 0) % 4) + 4) % 4),
     symmetric: bool(s.symmetric, initial.symmetric),
     tvFollows: bool(s.tvFollows, initial.tvFollows),
     calibrated: bool(s.calibrated, initial.calibrated),

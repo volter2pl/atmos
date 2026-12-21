@@ -17,13 +17,13 @@ const COMMANDS = [
   'plan.load', 'plan.info', 'plan.save',
   'room.set', 'scale.set', 'tv.set', 'tv.size', 'listener.move',
   'walls.list', 'walls.add', 'walls.remove', 'walls.clear', 'walls.distances',
-  'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv',
+  'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
   'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit',
   'options.get', 'options.set',
   'people.list', 'people.add', 'people.move', 'people.rename', 'people.remove',
   'measures.list', 'measures.add', 'measures.remove',
   'evaluate', 'probe', 'map', 'preview',
-  'ui.goto',
+  'ui.goto', 'view.rotate',
 ]
 
 const saved: string[] = []
@@ -189,5 +189,75 @@ describe('kontrakt API agentów', () => {
     await atmos.project.open(saved.at(-1)!)
     expect(atmos.speakers.list()).toEqual(before)
     expect(atmos.options.get().enabledIntegrated).toBe(id !== '5.1.4-enabled')
+  })
+
+  it('oś układu idzie z pokojem, gdy kanapa jest z boku telewizora', () => {
+    // Telewizor przy górnej ścianie, miejsce 1 m w prawo od osi ekranu, 3 m od ściany.
+    atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 3.5, y: 3.1 })
+    const st = atmos.state()
+    expect(st.heading.deg).toBe(270)
+    expect(st.heading.toTvDeg).toBeCloseTo(251.57, 1)
+    expect(st.listener).toMatchObject({ x: 3.5, y: 3.1 })
+    atmos.layout.select('5.1.4')
+    const e = atmos.evaluate()
+    const main = e.seats.find((s: { id: number }) => s.id === 0)
+    // Głos z C (na osi układu) jest ok. 18° od ekranu: część dialog uczciwie to pokazuje.
+    expect(main.parts.dialog.value).toBeCloseTo(18.4, 0)
+    expect(main.parts.dialog.level).toBe(3)
+    expect(e.warnings.find((w: { code: string }) => w.code === 'off-tv').deg).toBeCloseTo(18.43, 1)
+    // Głośniki stoją równo z rzutem: L i R na jednej wysokości planu.
+    const at = (id: string) => atmos.speakers.list().find((s: { id: string }) => s.id === id).at
+    expect(at('L').y).toBeCloseTo(at('R').y, 6)
+    expect(at('TFL').y).toBeCloseTo(at('TFR').y, 6)
+
+    atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 3.5, y: 3.1 }, { axis: 'tv' })
+    expect(atmos.state().heading.deg).toBeCloseTo(251.57, 1)
+    expect(atmos.evaluate().warnings.map((w: { code: string }) => w.code)).not.toContain('off-tv')
+    expect(() => atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 3.5, y: 3.1 }, { axis: 'skos' })).toThrow(AtmosError)
+  })
+
+  it('centralny stoi w linii ekranu i daje się przesunąć przed telewizor z boku', () => {
+    atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 3.5, y: 3.1 })
+    atmos.layout.select('5.1.4')
+    const codes = () => atmos.evaluate().warnings.map((w: { code: string }) => w.code)
+    const dialog = () => atmos.evaluate().seats.find((s: { id: number }) => s.id === 0).parts.dialog
+    // Przed ekranem, nie za nim (15 cm od zaznaczonej ściany).
+    expect(atmos.speakers.list().find((s: { id: string }) => s.id === 'C').at.y).toBeCloseTo(0.15, 2)
+    expect(codes()).not.toContain('center-off-axis')
+    const res = atmos.speakers.move('C', atmos.state().tv.at)
+    expect(res).toMatchObject({ clamped: false, alsoMoved: [] })
+    expect(res.speaker.at).toMatchObject({ x: 2.5, y: 0.1 })
+    expect(dialog()).toMatchObject({ level: 4 })
+    expect(dialog().value).toBeCloseTo(0, 1)
+    expect(codes()).toContain('center-off-axis')
+    // Kąt ze znakiem: ujemny = w lewo.
+    expect(atmos.speakers.move('C', { azimuth: -8 }).speaker.at.right).toBeLessThan(0)
+    expect(atmos.speakers.move('C', { azimuth: 40 }).clamped).toBe(true)
+  })
+
+  it('mały kąt do telewizora nie daje uwagi, a oś wraca do ścian', () => {
+    atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 2.8, y: 3.1 })
+    atmos.layout.select('5.1.4')
+    expect(atmos.evaluate().warnings.map((w: { code: string }) => w.code)).not.toContain('off-tv')
+    atmos.layout.alignToTv()
+    expect(atmos.state().heading.deg).not.toBe(270)
+    expect(atmos.layout.alignToRoom().deg).toBe(270)
+  })
+
+  it('obraca tylko widok: bez zmian pozycji, bez kroku historii, z zapisem w pliku', async () => {
+    atmos.layout.select('5.1.4')
+    const before = atmos.state()
+    const undoable = atmos.status().canUndo
+    expect(atmos.view.rotate(1)).toEqual({ viewRotation: 1 })
+    expect(atmos.view.rotate(-2)).toEqual({ viewRotation: 3 })
+    const after = atmos.state()
+    expect(after.viewRotation).toBe(3)
+    expect({ ...after, viewRotation: 0 }).toEqual({ ...before, viewRotation: 0 })
+    expect(atmos.status().canUndo).toBe(undoable)
+    atmos.undo()
+    expect(atmos.state().viewRotation).toBe(3)
+    expect(() => atmos.view.rotate(0.5)).toThrow(AtmosError)
+    const json = await atmos.project.export()
+    expect(JSON.parse(json).settings.viewRotation).toBe(3)
   })
 })

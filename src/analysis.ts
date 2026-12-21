@@ -1,6 +1,6 @@
 import { planToLocal } from './acoustics/geometry'
 import { getLayout, type Layout } from './acoustics/layouts'
-import { computeGrid, createEvaluator, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
+import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
 import { ENABLED } from './acoustics/reflection'
 import { personName, suggestion } from './acoustics/seats'
 import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from './acoustics/walls'
@@ -44,6 +44,8 @@ export function seatResults(p: Project, layout: Layout, sources: Source[], segme
 /** Uwagi do ustawienia. Kody są częścią kontraktu API agentów: nie zmieniaj istniejących. */
 export type Warning =
   | { code: 'off-tv'; deg: number }
+  /** Głośnik centralny odsunięty od osi zestawu dalej, niż wynosi rozmycie lokalizacji (Dolby: 0°) */
+  | { code: 'center-off-axis'; deg: number }
   | { code: 'low-ceiling'; minCeiling: number }
   | { code: 'tops-misaligned' }
   | { code: 'tops-off-axis'; speakers: string[] }
@@ -61,13 +63,15 @@ export type Warning =
 export const TOP_ALIGN_TOLERANCE = 0.3
 /** Kąt od osi głośnika sufitowego, od którego radzimy model z regulowanym przetwornikiem [°] */
 export const TOP_OFF_AXIS_DEG = 45
-/** Odchylenie układu od telewizora, od którego pokazujemy uwagę [°] */
-export const OFF_TV_DEG = 5
+/** Odchylenie osi układu od telewizora, od którego pokazujemy uwagę [°]: ten sam próg, przy którym dialogi tracą najwyższą ocenę */
+export const OFF_TV_DEG = DIALOG_DEG[0]
 
 export function designWarnings(p: Project, sources: Source[], segments: Segment[], readouts: SpeakerReadout[]): Warning[] {
   const out: Warning[] = []
   const offTv = p.tv && p.listener ? headingError(systemHeading(p), Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : 0
   if (offTv > OFF_TV_DEG) out.push({ code: 'off-tv', deg: offTv })
+  const center = readouts.find((r) => r.def.id === 'C')?.angle ?? 0
+  if (center > BLUR_BED_DEG) out.push({ code: 'center-off-axis', deg: center })
   // Zalecenie „2 × wyżej niż uszy” dotyczy głośników w suficie, nie modułów Atmos Enabled.
   if (sources.some((s) => s.def.kind === 'top') && p.ceiling < 2 * p.ear) out.push({ code: 'low-ceiling', minCeiling: 2 * p.ear })
   out.push(...enabledWarnings(p, sources, segments))

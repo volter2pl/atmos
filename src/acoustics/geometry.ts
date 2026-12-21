@@ -1,4 +1,4 @@
-import type { Layout, SpeakerDef } from './layouts'
+import type { AngleRange, BedDef, Layout, SpeakerDef } from './layouts'
 import { ENABLED } from './reflection'
 
 /**
@@ -68,6 +68,19 @@ function constrainReflected(host: Placement | undefined, fwd: number, right: num
   return { kind: 'reflected', fwd: f, right: r, up }
 }
 
+/** Kąty, w których można postawić głośnik: zakres Dolby, a dla centralnego także odsunięcie w stronę telewizora. */
+export const reach = (def: BedDef): Pick<AngleRange, 'min' | 'max'> =>
+  def.offset ? { min: -def.offset, max: def.offset } : def.azimuth
+
+/**
+ * Przyciąganie głośnika centralnego przy przeciąganiu: do środka telewizora albo do osi zestawu [m w bok od osi].
+ * Obie linie są prostopadłe do ekranu; gdy telewizor wisi na wprost, to ta sama linia.
+ */
+export function snapCenter(right: number, tvRight: number | null, tolerance: number): number {
+  const [best] = [0, ...(tvRight === null ? [] : [tvRight])].sort((a, b) => Math.abs(a - right) - Math.abs(b - right))
+  return Math.abs(best - right) <= tolerance ? best : right
+}
+
 /**
  * Najbliższa dozwolona pozycja dla wskazanego punktu. To tu blokujemy wyjście poza kąty Dolby.
  * placements są potrzebne tylko modułom Atmos Enabled (pozycja głośnika, na którym stoją, i ich wysokość).
@@ -84,7 +97,7 @@ export function constrain(def: SpeakerDef, fwd: number, right: number, h: number
     return { kind: 'top', elevation, lateral: def.side * clamp(def.side * right, MIN_LATERAL, MAX_DISTANCE) }
   }
 
-  const { min, max } = def.azimuth
+  const { min, max } = reach(def)
   const sign = def.side || 1
   const raw = toDeg(Math.atan2(right, fwd)) * sign
   const r = Math.hypot(fwd, right)
@@ -213,6 +226,17 @@ export function planToLocal(p: Point, origin: Point, heading: number, pxPerM: nu
   const c = Math.cos(heading)
   const s = Math.sin(heading)
   return { fwd: dx * c + dy * s, right: -dx * s + dy * c }
+}
+
+/**
+ * Oś zestawu: prostopadła do ściany z telewizorem, czyli kierunek z miejsca odsłuchu na telewizor [rad, jak heading]
+ * zaokrąglony do pionu albo poziomu rzutu. Głośniki stoją wtedy symetrycznie względem ścian, także gdy telewizor
+ * nie wisi dokładnie na wprost kanapy. Wymaga rzutu, na którym ściany pokoju są pionowe i poziome.
+ * Kąt między głosem a ekranem liczy model (część oceny dialog).
+ */
+export function roomAxis(tv: Point, listener: Point): number {
+  const exact = toDeg(Math.atan2(tv.y - listener.y, tv.x - listener.x))
+  return toRad(wrapDeg(Math.round(exact / 90) * 90))
 }
 
 /** Doprowadza odcinek do pionu/poziomu, jeśli odchylenie jest mniejsze niż tolerancja. */

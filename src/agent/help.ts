@@ -29,7 +29,9 @@ Wyniki podają {x, y} i {fwd, right}, gdy są znane; atmos.convert(punkt) dodaje
 Głośniki: up = wysokość nad uszami. Kierunki na planie (heading.deg): 0° = w prawo, 90° = w dół, zgodnie ze wskazówkami zegara.
 Kąty głośników są w konwencji Dolby, bez znaku strony: azymut od osi patrzenia (L 22–30°, Ls 110–120°…),
 elewacja sufitowych w rzucie bocznym (0° = przód, 90° = nad głową, 180° = tył); dla Atmos Enabled to elewacja punktu odbicia.
-Pozycje głośników są zapisane względem słuchacza: przesunięcie lub obrót słuchacza przenosi cały układ.`,
+Pozycje głośników są zapisane względem słuchacza: przesunięcie lub obrót słuchacza przenosi cały układ.
+Oś układu (heading) po tv.set jest w pionie albo poziomie rzutu (prostopadle do ściany z telewizorem), nie dokładnie na telewizor; heading.toTvDeg w state() to dokładny kierunek na TV.
+Obrót widoku (view.rotate, viewRotation) zmienia tylko obraz u operatora: {x,y} i {px,py} nadal liczą się od lewego górnego rogu obrazu planu.`,
 
   model: `Ocena miejsca (evaluate, probe, map) – ten sam model co w interfejsie; źródła: docs/akustyka.md.
 
@@ -49,7 +51,9 @@ Model liczy tylko dźwięk bezpośredni: bez odbić, mebli, rezonansów i basu (
 Wyjątek: Atmos Enabled. Sufit działa jak lustro (źródło pozorne nad sufitem), przetwornik pochylony 20° od pionu
 w stronę głównego miejsca, kierunkowość = minimum wymagane przez Dolby (10 dB mniej w stronę słuchacza).
 Kąty Dolby są twardym ograniczeniem: ruch poza zakres jest przycinany (speakers.move zwraca clamped).
-Uwagi (warnings[].code): off-tv, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,
+Wyjątek: C można odsunąć od osi do 22°, żeby stanął przed telewizorem wiszącym z boku. Kąty pozostałych głośników liczą się wtedy
+nadal od osi układu, a odchylenie C od 0° zmniejsza margin.
+Uwagi (warnings[].code): off-tv, center-off-axis, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,
   enabled-ceiling, enabled-near-seat, enabled-too-high (te trzy tylko dla Atmos Enabled).`,
 
   cli: `Node (bez przeglądarki), z katalogu repozytorium:

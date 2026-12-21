@@ -8,7 +8,7 @@ Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_
 
 | Głośniki | Układ | Zakres | Start |
 |---|---|---|---|
-| C | oba | 0° | 0° |
+| C | oba | 0° (można odsunąć do 22°, patrz niżej) | 0° |
 | L / R | oba | 22–30° | 26° |
 | Ls / Rs | oba | 110–120° | 115° |
 | TFL / TFR | 5.1.4 | 30–55° | 45° |
@@ -16,7 +16,9 @@ Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_
 | TML / TMR | 5.1.2 | 65–100° | 80° |
 | FDL / FDR, SDL / SDR | 5.1.4 Enabled | bez kątów: na L/R i Ls/Rs albo do 0,9 m od nich | na głośniku |
 
-- Azymut mierzymy od osi słuchacz → głośnik centralny. Kąt głośników sufitowych mierzymy w rzucie bocznym, tak jak na rysunku Dolby.
+- Azymut mierzymy od osi słuchacz → głośnik centralny. Oś układu jest prostopadła do ściany z telewizorem: to kierunek z miejsca na telewizor zaokrąglony do pionu albo poziomu rzutu. Dzięki temu głośniki stoją symetrycznie względem ścian, także gdy telewizor nie wisi dokładnie na wprost kanapy (**założenie**: na rzucie ściany pokoju odsłuchowego są pionowe i poziome; krzywy skan trzeba wyrównać przed wczytaniem). Zalecana odległość głośników to odległość od ściany z ekranem, mierzona wzdłuż osi. Odchylenie głosu od ekranu ocenia część „Dialogi przy ekranie”. Kąt głośników sufitowych mierzymy w rzucie bocznym, tak jak na rysunku Dolby.
+- Głośnik centralny startuje na osi, ale można go odsunąć w bok do 22° (wewnętrzna granica L/R), żeby stanął przed telewizorem wiszącym z boku. To **nasze odstępstwo**: Dolby podaje 0°. Głos wraca wtedy do obrazu, ale przejścia między L, C i R są nierówne. Kąty pozostałych głośników nadal liczymy od osi układu, a odchylenie centralnego wchodzi do warunku „Wyjście poza kąty Dolby”. Powyżej 10° główne miejsce wypada z obszaru najdokładniejszego obrazu i pokazujemy uwagę `center-off-axis`.
+- Uwaga `off-tv` pojawia się powyżej 11°, czyli od kąta, przy którym dialogi z centralnego na osi tracą najwyższą ocenę.
 - Głośniki sufitowe startują w jednej linii z L/R. Karty pokazują to na rysunku, ale nie podają tolerancji, więc przesunięcie na boki jest dozwolone i tylko sygnalizowane.
 - Starsze [wytyczne instalacyjne Dolby][dolby] podają dla surroundów w 5.1.4 zakres 90–110°. Obowiązują karty z `notes/`.
 - Z wytycznych instalacyjnych: uszy na 1,2 m, głośniki poziomu słuchacza na tej samej wysokości i najlepiej równo odległe (albo wyrównane opóźnieniem), głośniki sufitowe co najmniej 2 × wyżej niż uszy, montaż w dół dla dyspersji ok. 45° od osi.
@@ -28,7 +30,7 @@ Dla każdego punktu na wysokości uszu liczymy dźwięk bezpośredni z każdego 
 
 - czas `t = d / 343 m/s`,
 - poziom `L = −20·log10(d)` (6 dB na podwojenie odległości),
-- kierunek względem osi patrzenia na głośnik centralny.
+- kierunek względem miejsca głośnika centralnego na osi układu.
 
 Przy włączonej opcji „Amplituner skalibrowany” czasy i poziomy są wyrównane w punkcie odsłuchu, jak zaleca Dolby. Poza tym punktem różnice wracają i to one ograniczają obszar.
 

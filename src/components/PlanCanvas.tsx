@@ -1,11 +1,11 @@
-import { ActionIcon, Group, Paper, Stack, Text } from '@mantine/core'
+import { ActionIcon, Group, Paper, Stack, Text, Tooltip } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
-import { IconMaximize, IconMinus, IconPlus } from '@tabler/icons-react'
+import { IconMaximize, IconMinus, IconPlus, IconRotate, IconRotateClockwise } from '@tabler/icons-react'
 import type Konva from 'konva'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
 import {
-  heightAboveEars, localToPlan, placementToLocal, planToLocal, snapOrtho, toDeg, toRad, type Placements, type Point,
+  heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapOrtho, toDeg, toRad, type Placements, type Point,
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
@@ -25,7 +25,16 @@ const WALL = '#0f766e'
 const BLOCKED = '#b91c1c'
 /** Zasięg chwytania środka głośnika [px ekranu] */
 const SNAP_PX = 22
+/** Zasięg przyciągania głośnika centralnego do osi i do telewizora [px ekranu] */
+const CENTER_SNAP_PX = 10
 const cm = (m: number) => `${Math.round(m * 100)} cm`
+/** Obraca wektor o deg stopni (zgodnie z ruchem wskazówek zegara na ekranie, bo oś y idzie w dół). */
+const turn = (v: Point, deg: number): Point => {
+  const c = Math.cos(toRad(deg))
+  const s = Math.sin(toRad(deg))
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }
+}
+const along = (from: Point, angle: number, len: number): Point => ({ x: from.x + Math.cos(angle) * len, y: from.y + Math.sin(angle) * len })
 
 export function PlanCanvas() {
   const p = useProject()
@@ -43,6 +52,8 @@ export function PlanCanvas() {
   const heading = systemHeading(p)
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   const h = heightAboveEars(p.ceiling, p.ear)
+  /** Obrót widoku [deg]; tylko ekran: napisy obracamy z powrotem, żeby zostały poziome. */
+  const rot = p.viewRotation * 90
 
   useEffect(() => {
     let live = true
@@ -63,9 +74,11 @@ export function PlanCanvas() {
 
   const fit = useCallback(() => {
     if (!width || !height) return
-    const s = Math.min(width / plan.width, height / plan.height) * 0.96
-    setView({ scale: s, x: (width - plan.width * s) / 2, y: (height - plan.height * s) / 2 })
-  }, [width, height, plan.width, plan.height])
+    const [pw, ph] = rot % 180 ? [plan.height, plan.width] : [plan.width, plan.height]
+    const s = Math.min(width / pw, height / ph) * 0.96
+    const c = turn({ x: (plan.width / 2) * s, y: (plan.height / 2) * s }, rot)
+    setView({ scale: s, x: width / 2 - c.x, y: height / 2 - c.y })
+  }, [width, height, plan.width, plan.height, rot])
   useEffect(fit, [fit])
 
   const zoomAt = (cx: number, cy: number, factor: number) =>
@@ -125,7 +138,8 @@ export function PlanCanvas() {
       return
     }
     if (!pending) return setPending(pt)
-    const end = snapTo(pending, pt)
+    // Telewizor: miejsce zostaje tam, gdzie kliknięto; równolegle do ścian układa się sama oś (roomAxis).
+    const end = p.step === 'tv' ? pt : snapTo(pending, pt)
     if (Math.hypot(end.x - pending.x, end.y - pending.y) < 5) return
     if (p.step === 'scale') p.setRuler({ a: pending, b: end }, null)
     else p.setView(pending, end)
@@ -163,7 +177,11 @@ export function PlanCanvas() {
   const measurePreview = measureStart && hoverAnchor
     ? resolveMeasure(createMeasure(0, measureStart, hoverAnchor, spk), spk) : null
   const startPoint = measureStart && resolveMeasure({ id: 0, a: measureStart, b: measureStart, axis: null }, spk)?.a
-  const preview = pending && cursor ? snapTo(pending, cursor) : null
+  const preview = pending && cursor ? (p.step === 'tv' ? cursor : snapTo(pending, cursor)) : null
+  const toScreen = (pt: Point) => {
+    const q = turn({ x: pt.x * view.scale, y: pt.y * view.scale }, rot)
+    return { x: q.x + view.x, y: q.y + view.y }
+  }
 
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0, cursor: drawing || measuring ? 'crosshair' : 'grab' }}>
@@ -171,7 +189,7 @@ export function PlanCanvas() {
       {drawing && <Hint>{hintFor(p.step, pending !== null || Boolean(activeWall))}</Hint>}
       {width > 0 && height > 0 && (
         <Stage
-          ref={stageRef} width={width} height={height} scaleX={view.scale} scaleY={view.scale} x={view.x} y={view.y} draggable
+          ref={stageRef} width={width} height={height} scaleX={view.scale} scaleY={view.scale} x={view.x} y={view.y} rotation={rot} draggable
           onDragMove={(e) => { if (e.target === e.target.getStage()) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() })) }}
           onWheel={(e) => {
             e.evt.preventDefault()
@@ -228,29 +246,34 @@ export function PlanCanvas() {
                 </KGroup>
               )
             })()}
-            {p.ruler && (p.step === 'scale') && <Ruler a={p.ruler.a} b={p.ruler.b} u={u} label={p.rulerCm ? `${p.rulerCm} cm` : '?'} />}
-            {p.step === 'scale' && pending && preview && <Ruler a={pending} b={preview} u={u} />}
+            {p.ruler && (p.step === 'scale') && <Ruler a={p.ruler.a} b={p.ruler.b} u={u} rot={rot} label={p.rulerCm ? `${p.rulerCm} cm` : '?'} />}
+            {p.step === 'scale' && pending && preview && <Ruler a={pending} b={preview} u={u} rot={rot} />}
             {p.step === 'tv' && pending && (
               <>
                 <Circle {...pending} radius={6 * u} fill={TOOL} />
-                {preview && <Arrow points={[preview.x, preview.y, pending.x, pending.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />}
+                {preview && <Axis listener={preview} tv={pending} heading={roomAxis(pending, preview)} u={u} rot={rot} />}
               </>
             )}
             {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'walls' || p.step === 'design') && (
               <Tv
-                at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u}
+                at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} rot={rot}
                 draggable={p.step === 'design' && !measuring} onMove={(tv) => p.patch({ tv })} onActive={setDragging}
               />
             )}
             {p.step === 'tv' && p.tv && p.listener && !pending && (
               <>
-                <Arrow points={[p.listener.x, p.listener.y, p.tv.x, p.tv.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />
+                <Axis listener={p.listener} tv={p.tv} heading={heading} u={u} rot={rot} />
                 <Circle {...p.listener} radius={7 * u} fill="#fff" stroke={TOOL} strokeWidth={2.5 * u} />
               </>
             )}
             {design && (
               <KGroup>
                 {activeDef && <Zone def={activeDef} placements={p.placements} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
+                {/* Linie, do których przyciąga się głośnik centralny: oś zestawu i środek telewizora. */}
+                {active === 'C' && [...new Set([0, tv?.right ?? 0])].map((right) => {
+                  const [a, b] = [0, Math.max(1, tv?.fwd ?? 3)].map((fwd) => localToPlan({ fwd, right }, p.listener!, heading, scale))
+                  return <Line key={right} points={[a.x, a.y, b.x, b.y]} stroke={ACCENT} strokeWidth={1.2 * u} dash={[4 * u, 4 * u]} listening={false} />
+                })}
                 {sources.filter((s) => s.image).map((s) => {
                   // Punkt odbicia od sufitu dla głównego miejsca: tu sufit musi odbijać dźwięk (Dolby).
                   const a = localToPlan(s.pos, p.listener!, heading, scale)
@@ -261,7 +284,7 @@ export function PlanCanvas() {
                       <Line points={[a.x, a.y, c.x, c.y]} stroke={ACCENT} strokeWidth={(on ? 1.6 : 1) * u} dash={[3 * u, 3 * u]} />
                       <Line points={[c.x - 5 * u, c.y - 5 * u, c.x + 5 * u, c.y + 5 * u]} stroke={ACCENT} strokeWidth={1.8 * u} />
                       <Line points={[c.x - 5 * u, c.y + 5 * u, c.x + 5 * u, c.y - 5 * u]} stroke={ACCENT} strokeWidth={1.8 * u} />
-                      {on && <KText text="odbicie od sufitu" x={c.x + 8 * u} y={c.y - 6 * u} fontSize={11 * u} fill={ACCENT} fontStyle="bold" />}
+                      {on && <KText text="odbicie od sufitu" {...offset(c, { x: 8 * u, y: -6 * u }, rot)} rotation={-rot} fontSize={11 * u} fill={ACCENT} fontStyle="bold" />}
                     </KGroup>
                   )
                 })}
@@ -278,7 +301,7 @@ export function PlanCanvas() {
                   const l = planToLocal(o.at, p.listener!, heading, scale)
                   return (
                     <PersonMark
-                      key={o.id} person={o} u={u} locked={measuring} level={evaluate && !isBlocked(l, segments) ? evaluate(l.fwd, l.right).level : null}
+                      key={o.id} person={o} u={u} rot={rot} locked={measuring} level={evaluate && !isBlocked(l, segments) ? evaluate(l.fwd, l.right).level : null}
                       onMove={(at) => p.updatePerson(o.id, { at })} onActive={setDragging}
                     />
                   )
@@ -291,7 +314,7 @@ export function PlanCanvas() {
                   const fixed = def.kind === 'reflected' && p.enabledIntegrated
                   return (
                     <SpeakerMark
-                      key={s.def.id} def={s.def} at={pos} u={u} active={active === s.def.id} locked={measuring} fixed={fixed} blocked={isBlocked(s.pos, segments)}
+                      key={s.def.id} def={s.def} at={pos} u={u} rot={rot} active={active === s.def.id} locked={measuring} fixed={fixed} blocked={isBlocked(s.pos, segments)}
                       toCenter={Math.atan2(p.listener!.y - pos.y, p.listener!.x - pos.x)}
                       onHover={(on) => { if (!dragging) setActive(on ? s.def.id : null) }}
                       onDrag={(on) => { setDragging(on); setActive(on ? s.def.id : null) }}
@@ -300,7 +323,8 @@ export function PlanCanvas() {
                         const host = def.kind === 'reflected' ? spk[def.host] : undefined
                         const at = host && Math.hypot(pt.x - host.x, pt.y - host.y) < SNAP_PX * u ? host : pt
                         const l = planToLocal(at, p.listener!, heading, scale)
-                        p.moveSpeaker(s.def.id, l.fwd, l.right)
+                        const right = def.id === 'C' ? snapCenter(l.right, tv && tv.right, (CENTER_SNAP_PX * u) / scale) : l.right
+                        p.moveSpeaker(s.def.id, l.fwd, right)
                         // Zwracamy pozycję po ograniczeniach – znacznik nie wyjdzie poza zakres.
                         const next = useProject.getState().placements[s.def.id]
                         return localToPlan(placementToLocal(next, h), p.listener!, heading, scale)
@@ -310,15 +334,15 @@ export function PlanCanvas() {
                 })}
                 {activeDef && sources.filter((s) => s.def.id === active && !isBlocked(s.pos, segments)).flatMap((s) =>
                   wallDistances(s.pos, segments).map((d, i) => (
-                    <Ruler key={i} u={u} color={WALL} label={cm(d.distance)}
+                    <Ruler key={i} u={u} rot={rot} color={WALL} label={cm(d.distance)}
                       a={localToPlan(s.pos, p.listener!, heading, scale)} b={localToPlan(d.foot, p.listener!, heading, scale)} />
                   )))}
                 {p.showMeasures && p.measures.map((m) => {
                   const r = resolveMeasure(m, spk)
-                  return r && <Ruler key={m.id} {...r} u={u} color={MEASURE} bold={p.hoverMeasure === m.id} label={`${m.id}:  ${cm(lengthM(r, scale))}`} />
+                  return r && <Ruler key={m.id} {...r} u={u} rot={rot} color={MEASURE} bold={p.hoverMeasure === m.id} label={`${m.id}:  ${cm(lengthM(r, scale))}`} />
                 })}
                 {measuring && startPoint && <Circle {...startPoint} radius={5 * u} fill={MEASURE} listening={false} />}
-                {measurePreview && <Ruler {...measurePreview} u={u} color={MEASURE} label={cm(lengthM(measurePreview, scale))} />}
+                {measurePreview && <Ruler {...measurePreview} u={u} rot={rot} color={MEASURE} label={cm(lengthM(measurePreview, scale))} />}
                 {wallSnap && <Circle {...((hoverAnchor && 'point' in hoverAnchor && hoverAnchor.wall && measurePreview?.b) || wallSnap)} radius={8 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
                 {snapped && <Circle {...snapped} radius={22 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
               </KGroup>
@@ -326,14 +350,49 @@ export function PlanCanvas() {
           </Layer>
         </Stage>
       )}
-      {probe && cursor && <Probe q={probe} x={cursor.x * view.scale + view.x} y={cursor.y * view.scale + view.y} w={width} h={height} />}
+      {probe && cursor && <Probe q={probe} {...toScreen(cursor)} w={width} h={height} />}
       {design && <Legend />}
-      <ActionIcon.Group className="zoom">
-        <ActionIcon variant="default" size="lg" aria-label="Pomniejsz" onClick={() => zoomAt(width / 2, height / 2, 1 / 1.3)}><IconMinus size={18} /></ActionIcon>
-        <ActionIcon variant="default" size="lg" aria-label="Dopasuj do okna" onClick={fit}><IconMaximize size={18} /></ActionIcon>
-        <ActionIcon variant="default" size="lg" aria-label="Powiększ" onClick={() => zoomAt(width / 2, height / 2, 1.3)}><IconPlus size={18} /></ActionIcon>
-      </ActionIcon.Group>
+      <div className="zoom">
+        <ActionIcon.Group>
+          <Tooltip label="Obróć widok planu w lewo. Zestaw i oceny się nie zmieniają.">
+            <ActionIcon variant="default" size="lg" aria-label="Obróć widok w lewo" onClick={() => p.rotateView(-1)}><IconRotate size={18} /></ActionIcon>
+          </Tooltip>
+          <Tooltip label="Obróć widok planu w prawo. Zestaw i oceny się nie zmieniają.">
+            <ActionIcon variant="default" size="lg" aria-label="Obróć widok w prawo" onClick={() => p.rotateView(1)}><IconRotateClockwise size={18} /></ActionIcon>
+          </Tooltip>
+        </ActionIcon.Group>
+        <ActionIcon.Group>
+          <ActionIcon variant="default" size="lg" aria-label="Pomniejsz" onClick={() => zoomAt(width / 2, height / 2, 1 / 1.3)}><IconMinus size={18} /></ActionIcon>
+          <ActionIcon variant="default" size="lg" aria-label="Dopasuj do okna" onClick={fit}><IconMaximize size={18} /></ActionIcon>
+          <ActionIcon variant="default" size="lg" aria-label="Powiększ" onClick={() => zoomAt(width / 2, height / 2, 1.3)}><IconPlus size={18} /></ActionIcon>
+        </ActionIcon.Group>
+      </div>
     </div>
+  )
+}
+
+/** Punkt przesunięty o wektor ustalony na ekranie (np. „nad”), niezależnie od obrotu widoku. */
+const offset = (at: Point, screen: Point, rot: number) => {
+  const d = turn(screen, -rot)
+  return { x: at.x + d.x, y: at.y + d.y }
+}
+
+/** Krok „Telewizor”: oś zestawu (prostopadła do ściany z telewizorem) i cienka linia do telewizora, jeśli od niej odbiega. */
+function Axis({ listener, tv, heading, u, rot }: { listener: Point; tv: Point; heading: number; u: number; rot: number }) {
+  const len = Math.hypot(tv.x - listener.x, tv.y - listener.y)
+  const end = along(listener, heading, len)
+  const off = Math.abs(toDeg(Math.atan2(Math.sin(Math.atan2(tv.y - listener.y, tv.x - listener.x) - heading), Math.cos(Math.atan2(tv.y - listener.y, tv.x - listener.x) - heading)))) > 0.5
+  return (
+    <KGroup listening={false}>
+      {off && <Line points={[listener.x, listener.y, tv.x, tv.y]} stroke={TOOL} strokeWidth={1.2 * u} dash={[5 * u, 4 * u]} opacity={0.7} />}
+      <Arrow points={[listener.x, listener.y, end.x, end.y]} stroke={TOOL} fill={TOOL} strokeWidth={2.5 * u} pointerLength={12 * u} pointerWidth={11 * u} />
+      {off && (
+        <Label {...offset(along(listener, heading, len * 0.55), { x: 0, y: -14 * u }, rot)} rotation={-rot}>
+          <Tag fill={TOOL} cornerRadius={4 * u} pointerDirection="down" pointerWidth={8 * u} pointerHeight={5 * u} />
+          <KText text="oś zestawu" fontSize={12 * u} padding={4 * u} fill="#fff" fontStyle="bold" />
+        </Label>
+      )}
+    </KGroup>
   )
 }
 
@@ -348,7 +407,7 @@ const Hint = ({ children }: { children: React.ReactNode }) => (
   <Paper className="hint" shadow="sm" withBorder><Text size="sm" fw={600}>{children}</Text></Paper>
 )
 
-function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: number; label?: string; color?: string; bold?: boolean }) {
+function Ruler({ a, b, u, rot = 0, label, color = TOOL, bold }: { a: Point; b: Point; u: number; rot?: number; label?: string; color?: string; bold?: boolean }) {
   const w = (bold ? 4 : 2) * u
   // Krótki wymiar: etykieta nad głośnikiem, żeby go nie zasłaniała
   const lift = (Math.hypot(b.x - a.x, b.y - a.y) < 60 * u ? 24 : 8) * u
@@ -359,7 +418,7 @@ function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: 
       <Line points={[a.x, a.y, b.x, b.y]} stroke={color} strokeWidth={w} />
       {tick(a)}{tick(b)}
       {label && (
-        <Label x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - lift}>
+        <Label {...offset({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { x: 0, y: -lift }, rot)} rotation={-rot}>
           <Tag fill={color} cornerRadius={4 * u} pointerDirection="down" pointerWidth={8 * u} pointerHeight={5 * u} />
           <KText text={label} fontSize={13 * u} padding={5 * u} fill="#fff" fontStyle="bold" />
         </Label>
@@ -368,8 +427,8 @@ function Ruler({ a, b, u, label, color = TOOL, bold }: { a: Point; b: Point; u: 
   )
 }
 
-function Tv({ at, heading, inches, pxPerM, u, draggable, onMove, onActive }: {
-  at: Point; heading: number; inches: number; pxPerM: number | null; u: number
+function Tv({ at, heading, inches, pxPerM, u, rot, draggable, onMove, onActive }: {
+  at: Point; heading: number; inches: number; pxPerM: number | null; u: number; rot: number
   draggable: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
 }) {
   const w = pxPerM ? inches * 0.0254 * (16 / Math.hypot(16, 9)) * pxPerM : 60 * u
@@ -384,7 +443,7 @@ function Tv({ at, heading, inches, pxPerM, u, draggable, onMove, onActive }: {
       {/* Ekran jest cienki – szersze pole chwytu */}
       <Rect x={-8 * u} y={-w / 2 - 4 * u} width={36 * u} height={w + 8 * u} fill="transparent" />
       <Rect x={-t / 2} y={-w / 2} width={t} height={w} fill={INK} cornerRadius={2 * u} />
-      <KText text="TV" x={9 * u} y={-6 * u} fontSize={12 * u} fontStyle="bold" fill={INK} />
+      <KText text="TV" x={16 * u} y={0} rotation={-rot - toDeg(heading)} width={24 * u} offsetX={12 * u} offsetY={6 * u} align="center" fontSize={12 * u} fontStyle="bold" fill={INK} />
     </KGroup>
   )
 }
@@ -403,7 +462,8 @@ function Zone({ def, placements, origin, heading, scale, h, u }: {
   let pts: { fwd: number; right: number }[]
   if (def.kind === 'bed') {
     const side = def.side || 1
-    const arc = Array.from({ length: 9 }, (_, k) => toRad(side * (def.azimuth.min + ((def.azimuth.max - def.azimuth.min) * k) / 8)))
+    const { min, max } = reach(def)
+    const arc = Array.from({ length: 9 }, (_, k) => toRad(side * (min + ((max - min) * k) / 8)))
     pts = [{ fwd: 0, right: 0 }, ...arc.map((a) => ({ fwd: LEN * Math.cos(a), right: LEN * Math.sin(a) }))]
   } else if (def.kind === 'top') {
     const near = h / Math.tan(toRad(def.elevation.min))
@@ -432,8 +492,8 @@ function Listener({ at, heading, u, locked, onMove, onActive }: {
   )
 }
 
-function PersonMark({ person, level, u, locked, onMove, onActive }: {
-  person: Person; level: Level | null; u: number; locked: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
+function PersonMark({ person, level, u, rot, locked, onMove, onActive }: {
+  person: Person; level: Level | null; u: number; rot: number; locked: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
 }) {
   const name = personName(person)
   return (
@@ -446,10 +506,10 @@ function PersonMark({ person, level, u, locked, onMove, onActive }: {
       <Circle radius={22 * u} fill="transparent" />
       <Circle radius={13 * u} fill={level ? LEVEL_COLOR[level] : '#fff'} stroke={TOOL} strokeWidth={2.5 * u} />
       <KText
-        text={person.name.trim() ? [...name][0].toUpperCase() : String(person.id)} width={26 * u} height={26 * u} x={-13 * u} y={-13 * u}
+        text={person.name.trim() ? [...name][0].toUpperCase() : String(person.id)} width={26 * u} height={26 * u} offsetX={13 * u} offsetY={13 * u} rotation={-rot}
         align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={level ? LEVEL_INK[level] : INK}
       />
-      <Label y={17 * u} listening={false}>
+      <Label {...turn({ x: 0, y: 17 * u }, -rot)} rotation={-rot} listening={false}>
         <Tag fill="#fff" opacity={0.85} cornerRadius={3 * u} pointerDirection="up" pointerWidth={0} pointerHeight={0} />
         <KText text={name} fontSize={12 * u} padding={2 * u} fill={INK} fontStyle="bold" />
       </Label>
@@ -457,8 +517,8 @@ function PersonMark({ person, level, u, locked, onMove, onActive }: {
   )
 }
 
-function SpeakerMark({ def, at, u, active, locked, fixed = false, blocked, toCenter, onHover, onDrag, onMove }: {
-  def: SpeakerDef; at: Point; u: number; active: boolean; locked: boolean; fixed?: boolean; blocked: boolean; toCenter: number
+function SpeakerMark({ def, at, u, rot, active, locked, fixed = false, blocked, toCenter, onHover, onDrag, onMove }: {
+  def: SpeakerDef; at: Point; u: number; rot: number; active: boolean; locked: boolean; fixed?: boolean; blocked: boolean; toCenter: number
   onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
 }) {
   const size = 30 * u
@@ -474,7 +534,7 @@ function SpeakerMark({ def, at, u, active, locked, fixed = false, blocked, toCen
       {def.kind === 'reflected' ? (
         <>
           <Circle radius={27 * u} fill="transparent" stroke={stroke} strokeWidth={2 * u} dash={[3 * u, 2.5 * u]} hitStrokeWidth={12 * u} />
-          <Arrow points={[0, -24 * u, 0, -34 * u]} stroke={stroke} fill={stroke} strokeWidth={1.8 * u} pointerLength={4 * u} pointerWidth={5 * u} />
+          <Arrow rotation={-rot} points={[0, -24 * u, 0, -34 * u]} stroke={stroke} fill={stroke} strokeWidth={1.8 * u} pointerLength={4 * u} pointerWidth={5 * u} />
         </>
       ) : def.kind === 'top' ? (
         <>
@@ -487,10 +547,10 @@ function SpeakerMark({ def, at, u, active, locked, fixed = false, blocked, toCen
         <Circle radius={size / 2} fill="#fff" stroke={stroke} strokeWidth={3 * u} />
       )}
       {def.kind === 'reflected' ? (
-        <KText text={def.label} width={40 * u} x={-20 * u} y={29 * u} align="center" fontSize={10 * u} fontStyle="bold" fill={stroke} />
+        <KText text={def.label} width={40 * u} {...turn({ x: 0, y: 34 * u }, -rot)} offsetX={20 * u} offsetY={5 * u} rotation={-rot} align="center" fontSize={10 * u} fontStyle="bold" fill={stroke} />
       ) : (
         <KText
-          text={def.label} width={40 * u} height={size} x={-20 * u} y={-size / 2} align="center" verticalAlign="middle"
+          text={def.label} width={40 * u} height={size} offsetX={20 * u} offsetY={size / 2} rotation={-rot} align="center" verticalAlign="middle"
           fontSize={(def.kind === 'top' ? 10 : 13) * u} fontStyle="bold" fill={def.kind === 'bed' ? '#fff' : INK}
         />
       )}

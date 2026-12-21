@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { clampStep, initial, useProject, type Project } from './store'
 
-// Cofanie zmian projektu. Krok kreatora i sam plan nie są cofane: nowy plan zaczyna historię od zera.
-type Snapshot = Omit<Project, 'step' | 'plan' | 'fileName'>
-const KEYS = Object.keys(initial).filter((k) => k !== 'step' && k !== 'plan' && k !== 'fileName') as (keyof Snapshot)[]
+// Cofanie zmian projektu. Krok kreatora, obrót widoku i sam plan nie są cofane: nowy plan zaczyna historię od zera.
+const SKIP = ['step', 'plan', 'fileName', 'viewRotation'] as const
+type Snapshot = Omit<Project, (typeof SKIP)[number]>
+const KEYS = Object.keys(initial).filter((k) => !(SKIP as readonly string[]).includes(k)) as (keyof Snapshot)[]
 const LIMIT = 100
 /** Zmiany następujące po sobie szybciej (przeciąganie, wpisywanie liczby) tworzą jeden krok historii. */
 const QUIET_MS = 600

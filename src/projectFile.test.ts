@@ -9,7 +9,7 @@ const project: Project = {
   ...initial, step: 'design', fileName: 'Mój salon.pdf', ceiling: 2.75, tvInches: 85,
   plan: { blob: new Blob([bytes], { type: 'image/png' }), width: 4000, height: 2800, pages: 1 },
   ruler: { a: { x: 0, y: 0 }, b: { x: 300, y: 0 } }, rulerCm: 300, tv: { x: 900, y: 500 }, listener: { x: 500, y: 500 },
-  heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, tvFollows: true, showPeople: false,
+  heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, tvFollows: true, showPeople: false, viewRotation: 2,
   walls: [{ id: 2, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }],
   measures: [{ id: 1, a: { speaker: 'L' }, b: { point: { x: 5, y: 0 }, wall: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }, axis: 'wall' }],
   people: [{ id: 1, name: 'Ania', at: { x: 420, y: 500 } }, { id: 3, name: '', at: { x: 580, y: 500 } }],
@@ -35,6 +35,9 @@ describe('plik projektu', () => {
   it('odrzuca obce, uszkodzone i nowsze pliki', async () => {
     for (const t of ['', 'x', '[]', 'null', '{"a":1}']) expect(() => parseProject(t)).toThrow(ProjectFileError)
     await expect(edited((d) => { d.version = 99 })).rejects.toThrow(/nowszej wersji/)
+    expect((await edited((d) => { delete d.settings.viewRotation })).viewRotation).toBe(0)
+    expect((await edited((d) => { d.settings.viewRotation = 7 })).viewRotation).toBe(0)
+    expect((await edited((d) => { d.settings.viewRotation = -1 })).viewRotation).toBe(3)
     await expect(edited((d) => { d.plan.data = '***' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { d.plan.type = 'image/svg+xml' })).rejects.toThrow(ProjectFileError)
     await expect(edited((d) => { delete d.settings })).rejects.toThrow(ProjectFileError)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, snapOrtho, toRad,
+  constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, reach, snapCenter, snapOrtho, toRad,
   type Placements,
 } from './geometry'
 import { LAYOUTS, getLayout, type Layout } from './layouts'
@@ -54,8 +54,8 @@ describe('geometria', () => {
           for (let r = -5; r <= 5; r += 0.5) {
             const p = constrain(def, f, r, H)
             if (p.kind === 'bed' && def.kind === 'bed') {
-              expect(p.azimuth * (def.side || 1)).toBeGreaterThanOrEqual(def.azimuth.min)
-              expect(p.azimuth * (def.side || 1)).toBeLessThanOrEqual(def.azimuth.max)
+              expect(p.azimuth * (def.side || 1)).toBeGreaterThanOrEqual(reach(def).min)
+              expect(p.azimuth * (def.side || 1)).toBeLessThanOrEqual(reach(def).max)
               expect(p.distance).toBeGreaterThanOrEqual(0.5)
             }
             if (p.kind === 'top' && def.kind === 'top') {
@@ -88,6 +88,22 @@ describe('geometria', () => {
     expect(top('TFR').fwd).toBeCloseTo(1.2)
     expect(top('TRL').fwd).toBeCloseTo(placementToLocal(p.TRL, H).fwd)
     expect(movePlacement(l514, p, 'TFL', 1.2, -0.9, H, false).TRL).toBe(p.TRL)
+  })
+  it('tylko centralny można odsunąć poza kąt Dolby, najwyżej do 22° w każdą stronę', () => {
+    for (const l of LAYOUTS)
+      for (const s of l.speakers)
+        if (s.kind === 'bed') expect(reach(s)).toMatchObject(s.id === 'C' ? { min: -22, max: 22 } : { min: s.azimuth.min, max: s.azimuth.max })
+    const at = (right: number) => placementToLocal(movePlacement(l514, defaultPlacements(l514, 3), 'C', 3, right, H, true).C, H)
+    expect(at(-1).right).toBeCloseTo(-1)
+    expect(at(-1).fwd).toBeCloseTo(3)
+    expect(at(3).right / at(3).fwd).toBeCloseTo(Math.tan(toRad(22)))
+  })
+  it('centralny przyciąga się do osi zestawu i do środka telewizora', () => {
+    expect(snapCenter(0.05, 1, 0.1)).toBe(0)
+    expect(snapCenter(0.95, 1, 0.1)).toBe(1)
+    expect(snapCenter(0.5, 1, 0.1)).toBe(0.5)
+    expect(snapCenter(0.12, 0.2, 0.1)).toBe(0.2)
+    expect(snapCenter(0.05, null, 0.1)).toBe(0)
   })
   it('przyciąga prawie prostopadłe odcinki', () => {
     expect(snapOrtho({ x: 0, y: 0 }, { x: 100, y: 2 }, 3)).toEqual({ x: 100, y: 0 })
@@ -151,6 +167,21 @@ describe('model akustyczny', () => {
     const near: Placements = { ...p, Ls: { kind: 'bed', azimuth: -115, distance: 1 }, Rs: { kind: 'bed', azimuth: 115, distance: 1 } }
     const area = (x: Placements) => computeGrid(l514, sourcesOf(l514, x), true).validArea
     expect(area(near)).toBeLessThan(area(p))
+  })
+  it('odsunięcie centralnego zmniejsza dokładność obrazu, ale nie zmienia oceny otoczenia i sufitu', () => {
+    const p = defaultPlacements(l514, 3)
+    const at = (deg: number) => {
+      const s = sourcesOf(l514, { ...p, C: { kind: 'bed', azimuth: deg, distance: 3 } })
+      return { e: createEvaluator(l514, s, true), area: computeGrid(l514, s, true).validArea }
+    }
+    const base = at(0)
+    expect(at(5).e(0, 0).margin).toBeCloseTo(0.5)
+    expect(at(10).e(0, 0).margin).toBeCloseTo(0)
+    expect(at(-5).area).toBeCloseTo(at(5).area, 1)
+    expect(at(5).area).toBeLessThanOrEqual(base.area)
+    expect(at(10).area).toBeLessThan(base.area)
+    for (const right of [-1.5, -0.6, 0, 0.6, 1.5]) for (const id of ['surround', 'top'] as const)
+      expect(at(18).e(0.4, right).parts[id]).toEqual(base.e(0.4, right).parts[id])
   })
   it('subwoofer nie wpływa na mapę', () => {
     const p = defaultPlacements(l514, 3)

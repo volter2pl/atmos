@@ -1,0 +1,68 @@
+import { Text } from '@mantine/core'
+import type { ReactNode } from 'react'
+import { getLayout, LAYOUTS } from '../acoustics/layouts'
+import { wallLength } from '../acoustics/walls'
+import { pxPerM, useProject, type Step } from '../store'
+import { DesignResults } from './DesignPanel'
+import { Section } from './Section'
+
+const m = (v: number, d = 2) => `${v.toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })} m`
+
+/** Prawy panel: w kroku głośników wyniki, wcześniej zbierane dane pokoju i krótkie „dlaczego”. */
+export function InfoPanel() {
+  const step = useProject((s) => s.step)
+  return (
+    <div className="panel-inner">
+      <div className="panel-scroll">
+        <div className="panel-body">{step === 'design' ? <DesignResults /> : <RoomFacts />}</div>
+      </div>
+    </div>
+  )
+}
+
+const bedRange = (id: string) => {
+  const d = LAYOUTS[0].speakers.find((s) => s.id === id)
+  return d?.kind === 'bed' ? `${d.azimuth.min}–${d.azimuth.max}°` : ''
+}
+
+const WHY: Partial<Record<Step, string>> = {
+  height: 'Dolby zaleca głośniki sufitowe co najmniej dwa razy wyżej niż uszy. Przy niskim suficie program o tym przypomni.',
+  scale: 'Wybierz najdłuższy wymiar opisany na planie, np. długość ściany. Krótki odcinek, jak szerokość drzwi, łatwo zaznaczyć o kilka procent za krótko.',
+  tv: `Oś zestawu jest prostopadła do ściany z telewizorem, więc głośniki stoją symetrycznie względem ścian. Ściany pokoju muszą być na planie pionowe i poziome. Od niej liczymy kąty Dolby: przednie głośniki ${bedRange('L')}, surroundy ${bedRange('Ls')}. Jeśli telewizor nie wisi na wprost kanapy, uwzględni to ocena dialogów.`,
+  walls: 'Ściany nie zmieniają oceny dźwięku. Pozwalają dosunąć głośniki do pokoju, ostrzec przed głośnikiem za ścianą i przyciąć mapę.',
+}
+
+function RoomFacts() {
+  const p = useProject()
+  const scale = pxPerM(p)
+  const dist = p.tv && p.listener && scale ? Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale : null
+  const walls = p.walls.filter((w) => w.points.length > 1)
+  const wallsM = scale ? walls.reduce((sum, w) => sum + wallLength(w), 0) / scale : 0
+  const layout = p.layoutId ? getLayout(p.layoutId) : undefined
+  return (
+    <Section title="Twój pokój">
+      <dl className="facts">
+        <Fact label="Plan" current={p.step === 'import'}>{p.fileName || null}</Fact>
+        <Fact label="Sufit" current={p.step === 'height'}>{m(p.ceiling)}</Fact>
+        <Fact label="Uszy" current={p.step === 'height'}>{m(p.ear)}</Fact>
+        <Fact label="Skala" current={p.step === 'scale'}>{scale && p.rulerCm ? `wzorzec ${p.rulerCm.toLocaleString('pl')} cm` : null}</Fact>
+        <Fact label="Do telewizora" current={p.step === 'tv'}>{dist ? m(dist) : null}</Fact>
+        <Fact label="Ściany" current={p.step === 'walls'}>{walls.length ? `${walls.length} ${walls.length === 1 ? 'linia' : walls.length < 5 ? 'linie' : 'linii'}, ${m(wallsM, 1)}` : null}</Fact>
+        <Fact label="Układ">{layout?.name.split(' – ')[0] ?? null}</Fact>
+      </dl>
+      {WHY[p.step] && (
+        <aside className="why">
+          <Text size="sm" fw={600}>Dlaczego to ważne</Text>
+          <Text size="sm">{WHY[p.step]}</Text>
+        </aside>
+      )}
+    </Section>
+  )
+}
+
+const Fact = ({ label, current, children }: { label: string; current?: boolean; children: ReactNode }) => (
+  <div className="fact" data-current={current || undefined} data-empty={children === null || undefined}>
+    <dt>{label}</dt>
+    <dd className="num">{children ?? '—'}</dd>
+  </div>
+)

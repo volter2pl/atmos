@@ -14,7 +14,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       workbox: {
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,pfb,ttf}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,pfb,ttf,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {
@@ -24,7 +24,7 @@ export default defineConfig({
         lang: 'pl',
         display: 'standalone',
         background_color: '#ffffff',
-        theme_color: '#184f95',
+        theme_color: '#10233f',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

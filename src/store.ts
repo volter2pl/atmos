@@ -1,7 +1,7 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
-  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, setModuleHeight, snapModules, type Placements, type Point,
+  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
@@ -44,6 +44,8 @@ export interface Project {
   walls: Wall[]
   /** Dodatkowe osoby; pozycje w px planu, niezależne od głównego miejsca */
   people: Person[]
+  /** Obrót widoku rzutu w ćwiartkach (0–3, zgodnie z ruchem wskazówek zegara). Tylko widok: nie zmienia pozycji ani ocen. */
+  viewRotation: number
 }
 
 /** Stan chwilowy, bez zapisu */
@@ -61,7 +63,7 @@ export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
   symmetric: true, tvFollows: false, calibrated: true, enabledIntegrated: true,
-  measures: [], showMeasures: true, showPeople: true, walls: [], people: [],
+  measures: [], showMeasures: true, showPeople: true, walls: [], people: [], viewRotation: 0,
 }
 const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null } satisfies Partial<Ui>
 const ui: Ui = { ...transient, fileState: null }
@@ -70,9 +72,11 @@ export type Settings = Omit<Project, 'plan'>
 const SETTINGS_KEYS = Object.keys(initial).filter((k) => k !== 'plan') as (keyof Settings)[]
 export const settingsOf = (p: Project): Settings =>
   Object.fromEntries(SETTINGS_KEYS.map((k) => [k, p[k]])) as unknown as Settings
-/** Czy ustawienia różnią się od zapisanych w pliku; sam krok kreatora się nie liczy. */
+/** Ustawienia samego widoku: zapisują się w pliku, ale nie są zmianą projektu (nie liczą się do „różni się od pliku”). */
+const VIEW_KEYS: (keyof Settings)[] = ['step', 'viewRotation']
+/** Czy ustawienia różnią się od zapisanych w pliku; krok kreatora i obrót widoku się nie liczą. */
 export const differsFromFile = (p: Project & Ui) =>
-  p.fileState !== null && SETTINGS_KEYS.some((k) => k !== 'step' && JSON.stringify(p[k]) !== JSON.stringify(p.fileState![k]))
+  p.fileState !== null && SETTINGS_KEYS.some((k) => !VIEW_KEYS.includes(k) && JSON.stringify(p[k]) !== JSON.stringify(p.fileState![k]))
 
 /** Najdalszy krok, dla którego są już dane; bieżący krok nie może go wyprzedzać. */
 export function clampStep(p: Project): Step {
@@ -84,11 +88,14 @@ interface Actions {
   patch: (p: Partial<Project & Ui>) => void
   setPlan: (plan: ImportedPlan, fileName: string) => void
   openProject: (project: Project) => void
-  /** Wraca do stanu z ostatnio wczytanego lub wyeksportowanego pliku */
+  /** Wraca do stanu z ostatnio wczytanego lub wyeksportowanego pliku (widok zostaje obrócony jak był) */
   revertToFile: () => void
+  /** Obraca widok rzutu o kroki × 90° (dodatnie = zgodnie z ruchem wskazówek zegara) */
+  rotateView: (steps: number) => void
   markExported: () => void
   setRuler: (ruler: Project['ruler'], cm?: number | null) => void
-  setView: (tv: Point, listener: Point) => void
+  /** axis 'room' (domyślnie): oś w pionie albo poziomie rzutu; 'tv': dokładnie na telewizor */
+  setView: (tv: Point, listener: Point, axis?: 'room' | 'tv') => void
   moveListener: (listener: Point) => void
   selectLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
@@ -108,6 +115,8 @@ interface Actions {
   updatePerson: (id: number, p: Partial<Omit<Person, 'id'>>) => void
   removePerson: (id: number) => void
   alignToTv: () => void
+  /** Oś układu z powrotem w pionie albo poziomie rzutu, w stronę telewizora; głośniki zachowują ustawienie względem miejsca */
+  alignToRoom: () => void
   restart: () => void
 }
 
@@ -121,8 +130,11 @@ export const pxPerM = (p: Pick<Project, 'ruler' | 'rulerCm'>) => {
 export const systemHeading = (p: Pick<Project, 'heading' | 'rotation'>) => rotateHeading(p.heading, p.rotation)
 
 const tvDistance = (p: Project) => {
-  const scale = pxPerM(p)
-  return p.tv && p.listener && scale ? Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale : 3
+  const tv = tvLocal(p)
+  if (!tv) return 3
+  // Telewizor z boku osi: liczy się odległość od ściany z ekranem, inaczej centralny stanąłby za nią.
+  // Układ odwrócony od telewizora (45° i więcej) bierze zwykłą odległość.
+  return Math.abs(toDeg(Math.atan2(tv.right, tv.fwd))) < 44.5 ? tv.fwd : Math.hypot(tv.fwd, tv.right)
 }
 /** Ustawienie zalecane dla wybranego układu, dosunięte do ścian; null bez układu. */
 export const recommendedPlacements = (p: Project): Placements | null => {
@@ -161,16 +173,20 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
   openProject: (project) => setState({ ...project, ...ui, fileState: settingsOf(project) }),
   revertToFile: () => {
     const { fileState, plan } = getState()
-    if (fileState) setState({ ...fileState, ...transient, step: clampStep({ ...fileState, plan }) })
+    if (fileState) setState({ ...fileState, ...transient, step: clampStep({ ...fileState, plan }), viewRotation: getState().viewRotation })
   },
+  rotateView: (steps) => setState((s) => ({ viewRotation: (((s.viewRotation + Math.round(steps)) % 4) + 4) % 4 })),
   markExported: () => setState((s) => ({ fileState: settingsOf(s) })),
   // Zmiana skali unieważnia odległości w metrach, więc głośniki wracają do ustawienia zalecanego.
   setRuler: (ruler, cm) => {
     const s = { ...getState(), ruler, rulerCm: cm === undefined ? getState().rulerCm : cm }
     setState({ ruler, rulerCm: s.rulerCm, ...(pxPerM(s) ? withDefaults(s) : {}) })
   },
-  setView: (tv, listener) => {
-    const next = { ...getState(), tv, listener, rotation: 0, heading: Math.atan2(tv.y - listener.y, tv.x - listener.x) }
+  // Oś zestawu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu), nie po linii miejsce–telewizor:
+  // telewizor trochę z boku kanapy nie przekrzywia układu względem ścian.
+  setView: (tv, listener, axis = 'room') => {
+    const heading = axis === 'tv' ? Math.atan2(tv.y - listener.y, tv.x - listener.x) : roomAxis(tv, listener)
+    const next = { ...getState(), tv, listener, rotation: 0, heading }
     setState({ tv, listener, rotation: 0, heading: next.heading, ...withDefaults(next) })
   },
   // Głośniki są w układzie słuchacza, więc jadą z nim same; telewizor tylko na życzenie.
@@ -238,6 +254,10 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
   alignToTv: () => {
     const { tv, listener } = getState()
     if (tv && listener) setState({ rotation: 0, heading: Math.atan2(tv.y - listener.y, tv.x - listener.x) })
+  },
+  alignToRoom: () => {
+    const { tv, listener } = getState()
+    if (tv && listener) setState({ rotation: 0, heading: roomAxis(tv, listener) })
   },
   restart: () => setState({ ...initial, ...ui }),
 }))

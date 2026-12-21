@@ -13,6 +13,7 @@
     "atmos": "node --disable-warning=ExperimentalWarning scripts/atmos.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
     "@mantine/core": "^9.9.1",
     "@mantine/dropzone": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
