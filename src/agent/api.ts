@@ -1,4 +1,4 @@
-import { heightAboveEars, localToPlan, placementToLocal, planToLocal, toDeg, toRad, type Point } from '../acoustics/geometry'
+import { heightAboveEars, localToPlan, placementToLocal, planToLocal, snapIdeal, toDeg, toRad, topReferenceOf, type Point } from '../acoustics/geometry'
 import { AREAS, coverageOf, hasCenter, rp22Text } from '../acoustics/coverage'
 import { getLayout, LAYOUTS, MODES, playing, plays, type Layout, type Mode, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
@@ -25,7 +25,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.6.0'
+export const API_VERSION = '2.8.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -151,7 +151,7 @@ const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
   'center-off-axis': (w: { deg: number }) =>
     `Głośnik centralny stoi ${r(w.deg, 0)}° od osi układu (Dolby: 0°). Przed ekranem trzyma dialogi przy obrazie, ale przejścia dźwięku między L, C i R są nierówne, a obszar najdokładniejszego obrazu (sweetSpot) nie obejmuje głównego miejsca.`,
   'low-ceiling': (w: { minCeiling: number }) => `Sufit jest nisko; Dolby zaleca głośniki sufitowe co najmniej ${r(w.minCeiling, 2)} m nad podłogą.`,
-  'tops-misaligned': () => 'Głośniki sufitowe odbiegają o ponad 30 cm od linii przednich L/R (karty Dolby stawiają je w jednej linii).',
+  'tops-misaligned': () => 'Głośniki sufitowe odbiegają o ponad 30 cm od linii przednich L/R (karty Dolby stawiają je w jednej linii). 30 cm to próg uwagi planera, nie tolerancja Dolby; dokładne odchylenia podaje lateralAlignment w speakers.list().',
   'tops-off-axis': (w: { speakers: string[] }) => `${w.speakers.join(', ')}: słuchacz ponad 45° od osi głośnika; potrzebne modele z regulowanym przetwornikiem.`,
   'behind-wall': (w: { speakers: string[] }) => `Za ścianą: ${w.speakers.join(', ')}. Popraw: atmos.speakers.fit() albo przesuń ręcznie.`,
   'near-wall': (w: { speakers: string[] }) => `Bliżej niż 1 m od ściany: ${w.speakers.join(', ')} (zalecenie EBU dla studiów; w salonie wskazówka).`,
@@ -188,6 +188,15 @@ function speakersOut() {
       at: { ...out(localPx(src.pos)), up: r(src.pos.up) },
       angle: ro.angle === null ? null : r(ro.angle, 2),
       range: ro.range,
+      idealAngle: ro.idealAngle,
+      deviationDeg: ro.angle === null || ro.idealAngle === null ? null : r(ro.angle - ro.idealAngle, 2),
+      anglePlane: ro.def.kind === 'bed' ? 'horizontal' : ro.def.kind === 'top' ? 'side' : ro.def.kind === 'reflected' ? 'reflection-side' : null,
+      ...(ro.topReference ? { lateralAlignment: {
+        referenceSpeaker: ro.topReference.referenceSpeaker,
+        rightM: r(ro.topReference.actualRight, 3), idealRightM: r(ro.topReference.right, 3), deviationM: r(ro.topReference.deviation, 3),
+        toleranceM: null,
+        idealAt: { ...out(localPx(ro.topReference)), up: r(src.pos.up) },
+      } } : {}),
       distance: r(ro.distance),
       delayMs: r(ro.delayMs, 2),
       trimDb: r(ro.trimDb, 2),
@@ -344,7 +353,7 @@ function furnitureOut() {
   }))
 }
 
-const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated'] as const
+const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated', 'angleSnap'] as const
 type OptionKey = (typeof OPTION_KEYS)[number]
 const options = () => ({ ...(Object.fromEntries(OPTION_KEYS.map((k) => [k, S()[k]])) as Record<OptionKey, boolean>), mode: S().mode })
 
@@ -707,11 +716,14 @@ export function createApi(env: Env) {
   def('layout.alignToRoom', '()', 'Ustawia oś układu w pionie albo poziomie rzutu, w stronę telewizora (zeruje obrót), tak jak tv.set.', change(() => { S().alignToRoom(); return state().heading }),
     'Do projektów z osią skierowaną dokładnie na telewizor albo obróconą. Głośniki zachowują kąty i odległości względem miejsca; pozycje zalecane przywraca ponowne layout.select(id).')
   def('speakers.list', '()', 'Głośniki: pozycja, kąt Dolby i zakres, odległość 3D od uszu, opóźnienie, poziom, odległości od ścian.', speakersOut,
+    'Sufitowe mają dwa wymiary: anglePlane="side" oznacza kąt w rzucie bocznym, nie pełną elewację 3D. lateralAlignment podaje linię przedniego L/R, signed rightM i idealRightM [m], deviationM = rightM − idealRightM (dodatnie w prawo), oraz idealAt = przecięcie obu wzorców. toleranceM=null: karty Dolby nie podają liczbowej tolerancji odejścia od linii L/R. Poprawny kąt boczny nie potwierdza poprawnego rozstawu.\n' +
+    'idealAngle = kąt wzorcowy, deviationDeg = angle − idealAngle; range obejmuje już dopuszczalne odstępstwa, nie wolno go rozszerzać. Dla C range pozostaje [0,0]; możliwość odsunięcia do 22° to wyjątek planera, nie tolerancja Dolby.\n' +
     'distance: od uszu słuchacza (3D). delayMs i trimDb: wartości startowe do amplitunera. angle: azymut (bed) albo elewacja (top) bez znaku strony. walls: do dwóch najbliższych ścian prostopadle.\n' +
     "Atmos Enabled (kind 'reflected'): at = przetwornik; distance = droga głośnik → sufit → uszy (tę wpisz w amplitunerze, tak zaleca Dolby); " +
     'angle = elewacja punktu odbicia w rzucie bocznym; reflection.height = przetwornik nad podłogą [m], reflection.ratioDb = o ile odbicie ' +
     'przewyższa w głównym miejscu dźwięk prosto z głośnika, reflection.ceilingPoint = punkt odbicia na suficie (tam sufit musi być twardy, bez paneli akustycznych).')
   def('speakers.move', '(id, cel)', 'Przesuwa głośnik; cel: punkt, {azimuth?, distance?} (bed) albo {elevation?, lateral?} (top).', change(moveSpeaker),
+    'Kąt wzorcowy odczytasz z idealAngle w speakers.list() lub ideal w layouts(). min/max to granice uwzględniające już tolerancję, a nie sam wzorzec. Jeśli układ się nie mieści, sprawdź inny, np. 5.1.2 zamiast 5.1.4. angleSnap dotyczy tylko myszy: speakers.move zawsze zachowuje precyzję wewnątrz zakresu. ' +
     `Kąty są blokowane do zakresu Dolby jak przy przeciąganiu myszą: wynik mówi, czy cel został przycięty (clamped). Przy symetrii (domyślnie) para lustrzana i linia sufitowych przesuwają się razem – patrz alsoMoved. azimuth i lateral bez znaku: stronę wyznacza głośnik. Wyjątek: C można odsunąć od osi do 22° w każdą stronę, żeby stanął przed telewizorem wiszącym z boku (azimuth ze znakiem, dodatni = w prawo; najprościej speakers.move('C', atmos.state().tv.at)); Dolby podaje dla C 0°, więc odsunięcie zmniejsza sweetSpot, a powyżej 10° daje uwagę center-off-axis. Moduł Atmos Enabled przyjmuje tylko punkt i zostaje najwyżej ${ENABLED.hostMax} m od swojego głośnika (host); przy options enabledIntegrated (domyślnie) stoi na nim na stałe (clamped), a przesunięcie hosta przenosi moduł – też w alsoMoved. ${POINT_HELP}`)
   def('speakers.place', '({id: cel, ...})', 'Kilka ruchów naraz (po kolei, jeden krok historii).', change((targets: Record<string, unknown>) => {
     if (!isObj(targets)) fail('speakers.place: podaj obiekt {id: cel}.')
@@ -732,8 +744,26 @@ export function createApi(env: Env) {
   }), `Dolby: przetwornik na wysokości uszu albo trochę wyżej, ale nie wyżej niż połowa ściany (uwaga enabled-too-high). Wyżej = mniej dźwięku prosto w uszy, więc mocniejsze wrażenie dźwięku z góry (część oceny reflection). Przy symetrii z id zmienia też parę. Moduł stoi na głośniku host albo najwyżej ${ENABLED.hostMax} m od niego; speakers.move przesuwa go w tym promieniu, a przesunięcie głośnika host przenosi moduł.`)
   def('speakers.reset', '()', 'Przywraca ustawienie zalecane.', change(() => { needLayout(S()); S().resetSpeakers(); return speakersOut() }))
   def('speakers.fit', '()', 'Dosuwa głośniki do ścian bez wychodzenia poza kąty Dolby.', change(() => { needLayout(S()); S().fitSpeakers(); return speakersOut() }))
+  def('speakers.snap', '(id)', 'Ustawia dokładnie kąt wzorcowy (idealAngle), zachowując promień bed lub rozstaw boczny top.', change((id: string) => {
+    const p = S()
+    const layout = needLayout(p)
+    const def = layout.speakers.find((s) => s.id === id)
+    if (!def || (def.kind !== 'bed' && def.kind !== 'top')) fail('speakers.snap: podaj id głośnika na wysokości uszu lub sufitowego z speakers.list().')
+    const h = heightAboveEars(p.ceiling, p.ear)
+    const pos = placementToLocal(p.placements[id], h)
+    return moveSpeaker(id, snapIdeal(def!, pos.fwd, pos.right, h, 360))
+  }), 'Działa niezależnie od angleSnap. Dla sufitowych zmienia tylko kąt boczny; oba wymiary ustawia speakers.alignTop(id). Przy symetrii przesuwa też parę lustrzaną. Sprawdź kolizje ze ścianami; wzorzec nie gwarantuje miejsca na montaż.')
+  def('speakers.alignTop', '(id)', 'Ustawia sufitowy na przecięciu wzorca kąta bocznego i linii faktycznego przedniego L/R.', change((id: string) => {
+    const p = S()
+    const layout = needLayout(p)
+    const def = layout.speakers.find((s) => s.id === id)
+    if (!def || def.kind !== 'top') fail('speakers.alignTop: podaj id głośnika sufitowego z speakers.list().')
+    const ref = topReferenceOf(def!, p.placements, heightAboveEars(p.ceiling, p.ear))
+    if (!ref) fail('Brak przedniego L/R, względem którego można ustawić sufitowy.')
+    return moveSpeaker(id, { fwd: ref!.fwd, right: ref!.right })
+  }), 'Wzorzec boczny zależy od aktualnego L/R po tej samej stronie, również przy asymetrii. Zachowuje zasady symetrii projektu i zwraca alsoMoved. Nie obchodzi ograniczeń technicznych i nie omija ścian: sprawdź clamped, behindWall, lateralAlignment oraz evaluate(). Wzorzec za ścianą oznacza potrzebę innego wariantu, np. 5.1.2.')
   def('options.get', '()', 'Opcje projektu.', options)
-  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?, enabledIntegrated?, mode?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
+  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?, enabledIntegrated?, angleSnap?, mode?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
     if (!isObj(o)) fail('options.set: podaj obiekt.')
     for (const [k, v] of Object.entries(o)) {
       if (k === 'mode') {
@@ -748,6 +778,7 @@ export function createApi(env: Env) {
     if (typeof enabledIntegrated === 'boolean') S().setEnabledIntegrated(enabledIntegrated)
     return options()
   }), 'symmetric: ruchy lustrzane L–P; calibrated: amplituner wyrównał czas i poziom w głównym miejscu (wpływa na oceny); tvFollows: listener.move przesuwa też telewizor; ' +
+    'angleSnap (domyślnie true): przyciąganie myszą do kąta wzorcowego w pobliżu ±2°, a sufitowych również niezależnie do linii L/R. Zasięg chwytania myszy nie jest tolerancją montażową Dolby. false pozwala ustawiać precyzyjnie, nadal wewnątrz zakresu kąta. Nie zmienia speakers.move ani istniejących pozycji; do kąta wzorcowego służy speakers.snap(id), do obu wymiarów sufitowego speakers.alignTop(id). ' +
     'enabledIntegrated (domyślnie true): przetworniki Atmos Enabled wbudowane w głośniki – stoją na nich i nie da się ich odsunąć; false = moduły nakładane, które speakers.move przesuwa do 0,9 m od głośnika; ' +
     "mode: 'film' (domyślnie; filmy i gry, wszystkie głośniki, liczy się ekran) albo 'stereo' (muzyka; grają tylko L, R i SW, ocena sceny między L i R). Zmienia oceny, mapę i uwagi, nie pozycje głośników.")
 

@@ -11,18 +11,30 @@ Dzięki MCP asystent AI liczy ustawienia prawdziwym silnikiem planera, pokazuje 
 
 ## Uruchomienie na własnym serwerze
 
-1. Na VPS, w katalogu repozytorium:
+1. Ustaw publiczne adresy w `.env` obok `compose.yaml`:
+
+   ```dotenv
+   APP_URL=https://atmos.example.com/
+   MCP_URL=https://atmos.example.com
+   ```
+
+   `APP_URL` to planer otwierający wynik (`#ai=KOD`), a `MCP_URL` to adres serwera używany przez przeglądarkę.
+   Domyślnie oba wskazują lokalne wdrożenie na porcie 8788. Na tym VPS-ie oba wskazują `https://atmos.volter.net`.
+
+2. Uruchom planer i MCP z tego samego wydania:
 
    ```sh
    docker compose up -d --build
-   curl http://127.0.0.1:8787/health     # {"ok":true}
+   curl http://127.0.0.1:8788/health     # {"ok":true}
+   # Planer: http://127.0.0.1:8788/
+   # MCP bezpośrednio: http://127.0.0.1:8787/mcp
    ```
 
-2. Skieruj domenę z HTTPS na port 8787. ChatGPT wymaga publicznego adresu HTTPS. Caddy:
+3. Skieruj domenę z HTTPS na port **8788** (planer, MCP i API). ChatGPT wymaga publicznego HTTPS. Caddy:
 
    ```
    atmos.example.com {
-     reverse_proxy 127.0.0.1:8787
+     reverse_proxy 127.0.0.1:8788
    }
    ```
 
@@ -30,14 +42,18 @@ Dzięki MCP asystent AI liczy ustawienia prawdziwym silnikiem planera, pokazuje 
 
    ```nginx
    location / {
-     proxy_pass http://127.0.0.1:8787;
+     proxy_pass http://127.0.0.1:8788;
      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     proxy_buffering off;
    }
    ```
 
-   Serwer musi być pod głównym adresem domeny, a nie w podkatalogu.
+   Nginx Proxy Manager w Dockerze: dołącz obie usługi do jego sieci i kieruj domenę na `http://atmos-web:80`.
+   Planer przekazuje `/mcp`, `/api/*` i `/health` do serwera MCP. Porty hosta pozostają lokalne.
+   MCP musi być pod `/mcp` domeny, a nie w podkatalogu.
 
-3. Powiedz planerowi, gdzie jest serwer: w GitHubie **Settings → Secrets and variables → Actions → Variables** dodaj `MCP_URL` = `https://atmos.example.com`, a potem uruchom ponownie workflow „CI i deploy na GitHub Pages”. Bez tej zmiennej planer pokazuje tylko wersję lokalną.
+   Jeśli osobno publikujesz planer na GitHub Pages, ustaw zmienną Actions `MCP_URL` i zbuduj tam wydanie obsługujące MCP.
+   Dopiero wtedy ustaw `APP_URL` na adres tego wydania. Nie kieruj wyników z brancha MCP do starszego planera z `main`.
 
 4. W ChatGPT: [chatgpt.com/plugins](https://chatgpt.com/plugins) → plus → „Dodaj niestandardowy serwer MCP” → `https://atmos.example.com/mcp`, bez uwierzytelniania.
 
@@ -47,9 +63,11 @@ Ustawienia w pliku `.env` obok `compose.yaml` (wszystkie opcjonalne):
 
 | Zmienna | Domyślnie | Znaczenie |
 | --- | --- | --- |
-| `PORT` | `8787` | port na komputerze z Dockerem |
+| `PORT` | `8787` | lokalny port samego MCP |
+| `WEB_PORT` | `8788` | lokalny port planera i proxy MCP/API |
 | `BIND` | `127.0.0.1` | adres nasłuchu; zmień tylko, gdy proxy jest na innym komputerze |
-| `APP_URL` | `https://volter2pl.github.io/atmos/` | adres planera w linkach z wynikiem |
+| `APP_URL` | `http://localhost:8788/` | adres zgodnego wydania planera w linkach z wynikiem |
+| `MCP_URL` | `http://localhost:8788` | publiczny adres MCP, wstawiany do planera podczas budowania |
 | `TTL_HOURS` | `24` | po ilu godzinach znikają projekty |
 | `TRUST_PROXY` | `1` | adres klienta do limitów z `X-Forwarded-For`; ustaw `0`, gdy serwer działa bez proxy |
 
@@ -76,6 +94,16 @@ Agent może też użyć serwera sieciowego, np. `claude mcp add --transport http
 | `atmos_save` | nowy projekt z wynikiem; oryginał zostaje bez zmian |
 
 Zmiany opisuje się poleceniami [API dla agentów](agent-api.md), np. `{"command": "speakers.move", "args": ["L", {"azimuth": 28}]}`. Serwer wykonuje tylko polecenia z listy w `src/mcp/engine.ts`, nigdy dowolny kod. Bez podania projektu agent zaczyna od pustego arkusza, więc pokój można też po prostu opisać w czacie.
+
+## Dwa wymiary ustawienia głośników sufitowych
+
+`atmos_project` i odczyt `speakers.list` zwracają osobno:
+
+- `anglePlane: "side"`, `angle`, `idealAngle`, `deviationDeg`, `range`: kąt w rzucie bocznym, określający położenie przód–tył przy danej wysokości sufitu.
+- `lateralAlignment`: pozycję boczną względem linii faktycznego L/R po tej samej stronie. `deviationM` jest różnicą ze znakiem (dodatnie = w prawo); `idealAt` wskazuje przecięcie obu wzorców.
+- `toleranceM: null`: brak liczbowej tolerancji Dolby dla odejścia od tej linii. Zasięg chwytania myszą i próg ostrzeżenia planera nie są normą montażową.
+
+Polecenie `speakers.alignTop(id)` ustawia oba wzorce, a `speakers.snap(id)` wyłącznie kąt. Sprawdź `behindWall`, `clamped` i oba odchylenia: wzorzec też może nie mieścić się w pokoju. Dobra ocena mapy ani poprawny kąt boczny nie potwierdzają poprawnego rozstawu.
 
 ## Prywatność i bezpieczeństwo
 

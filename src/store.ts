@@ -36,6 +36,8 @@ export interface Project {
   layoutId: string | null
   placements: Placements
   symmetric: boolean
+  /** Przyciąganie do kąta wzorcowego tylko podczas przeciągania myszą; API zachowuje precyzję. */
+  angleSnap: boolean
   /** Przesuwanie miejsca odsłuchu przesuwa też telewizor */
   tvFollows: boolean
   calibrated: boolean
@@ -73,7 +75,7 @@ interface Ui {
 export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
-  symmetric: true, tvFollows: false, calibrated: true, mode: 'film', enabledIntegrated: true,
+  symmetric: true, angleSnap: true, tvFollows: false, calibrated: true, mode: 'film', enabledIntegrated: true,
   measures: [], showMeasures: true, showPeople: true, walls: [], furniture: [], people: [], viewRotation: 0,
 }
 const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null, hoverFurniture: null, movingFurniture: false } satisfies Partial<Ui>

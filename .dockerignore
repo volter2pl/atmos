@@ -2,5 +2,9 @@
 !package.json
 !package-lock.json
 !tsconfig.json
-!scripts/build-mcp.mjs
+!scripts
 !src
+!vite.config.ts
+!index.html
+!public
+!deploy

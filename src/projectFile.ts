@@ -83,6 +83,7 @@ export function parseProject(text: string): Project {
     rotation: (((Math.round(num(s.rotation, -8, 8) ?? 0) % 8) + 8) % 8),
     viewRotation: (((Math.round(num(s.viewRotation, -4, 4) ?? 0) % 4) + 4) % 4),
     symmetric: bool(s.symmetric, initial.symmetric),
+    angleSnap: bool(s.angleSnap, initial.angleSnap),
     tvFollows: bool(s.tvFollows, initial.tvFollows),
     calibrated: bool(s.calibrated, initial.calibrated),
     // Starsze pliki nie mają trybu: to projekty ocenione dla filmu.

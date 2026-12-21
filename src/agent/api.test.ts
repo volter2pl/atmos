@@ -19,7 +19,7 @@ const COMMANDS = [
   'walls.list', 'walls.add', 'walls.remove', 'walls.move', 'walls.clear', 'walls.distances',
   'furniture.list', 'furniture.add', 'furniture.move', 'furniture.resize', 'furniture.rename', 'furniture.remove',
   'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
-  'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit',
+  'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit', 'speakers.snap', 'speakers.alignTop',
   'options.get', 'options.set',
   'people.list', 'people.add', 'people.move', 'people.rename', 'people.remove',
   'measures.list', 'measures.add', 'measures.remove',
@@ -105,6 +105,58 @@ describe('kontrakt API agentów', () => {
     expect(atmos.speakers.list().find((s: { id: string }) => s.id === 'L').angle).toBe(26)
     expect(() => atmos.speakers.move('TML', { azimuth: 10 })).toThrow(/sufitowych|wysokości uszu/)
     expect(() => atmos.speakers.move('X', { fwd: 1, right: 1 })).toThrow(AtmosError)
+  })
+
+  it('podaje wzorzec, zachowuje precyzję API i granice niezależnie od snapa myszy', () => {
+    atmos.layout.select('5.1.4')
+    for (const angleSnap of [true, false]) {
+      atmos.options.set({ angleSnap })
+      expect(atmos.options.get().angleSnap).toBe(angleSnap)
+      const moved = atmos.speakers.move('L', { azimuth: 26.4 })
+      expect(moved.speaker).toMatchObject({ angle: 26.4, idealAngle: 26, deviationDeg: 0.4, range: [22, 30] })
+      expect(atmos.speakers.move('L', { azimuth: 50 }).speaker.angle).toBe(30)
+    }
+    atmos.speakers.snap('L')
+    expect(atmos.speakers.list().find((s: { id: string }) => s.id === 'L').angle).toBe(26)
+    atmos.speakers.move('TRL', { elevation: 140, lateral: 1.2 })
+    atmos.speakers.snap('TRL')
+    expect(atmos.speakers.list().find((s: { id: string }) => s.id === 'TRL').angle).toBe(135)
+    expect(() => atmos.speakers.snap('SW')).toThrow(AtmosError)
+  })
+
+  it('ustawia oba wymiary sufitowych, a stare speakers.snap zachowuje rozstaw boczny', () => {
+    atmos.layout.select('5.1.4')
+    atmos.options.set({ symmetric: false })
+    atmos.speakers.move('L', { azimuth: 23, distance: 2 })
+    atmos.speakers.move('R', { azimuth: 30, distance: 4 })
+    atmos.speakers.move('TRL', { elevation: 140, lateral: 2 })
+    expect(atmos.speakers.snap('TRL').speaker.placement.lateral).toBe(-2)
+    for (const id of ['TFL', 'TFR', 'TRL', 'TRR']) {
+      const result = atmos.speakers.alignTop(id).speaker
+      expect(result.anglePlane).toBe('side')
+      expect(result.deviationDeg).toBe(0)
+      expect(result.lateralAlignment).toMatchObject({ referenceSpeaker: id.endsWith('L') ? 'L' : 'R', deviationM: 0, toleranceM: null })
+      expect(result.at.right).toBeCloseTo(result.lateralAlignment.idealRightM, 2)
+    }
+    const before = atmos.speakers.list().find((s: { id: string }) => s.id === 'TFL')
+    atmos.speakers.move('L', { distance: 3 })
+    const after = atmos.speakers.list().find((s: { id: string }) => s.id === 'TFL')
+    expect(after.at).toEqual(before.at)
+    expect(after.lateralAlignment.idealRightM).not.toBe(before.lateralAlignment.idealRightM)
+    expect(after.lateralAlignment.deviationM).not.toBe(0)
+    expect(() => atmos.speakers.alignTop('L')).toThrow(AtmosError)
+  })
+
+  it('wzorzec sufitowego nie obchodzi ścian i ograniczeń technicznych', () => {
+    atmos.layout.select('5.1.2')
+    atmos.speakers.move('L', { distance: 15 })
+    const result = atmos.speakers.alignTop('TML').speaker
+    expect(result.lateralAlignment.deviationM).toBe(0)
+    expect(result.behindWall).toBe(true)
+    atmos.speakers.move('L', { azimuth: 22, distance: 0.5 })
+    const clamped = atmos.speakers.alignTop('TML')
+    expect(clamped.clamped).toBe(true)
+    expect(clamped.speaker.lateralAlignment.deviationM).not.toBe(0)
   })
 
   it('preview i compare niczego nie zmieniają ani nie zostawiają w historii', () => {

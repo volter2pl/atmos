@@ -71,7 +71,17 @@ różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdo
 Model liczy tylko dźwięk bezpośredni: bez odbić, mebli, rezonansów i basu (subwoofer nie wpływa na ocenę).
 Wyjątek: Atmos Enabled. Sufit działa jak lustro (źródło pozorne nad sufitem), przetwornik pochylony 20° od pionu
 w stronę głównego miejsca, kierunkowość = minimum wymagane przez Dolby (10 dB mniej w stronę słuchacza).
-Kąty Dolby są twardym ograniczeniem: ruch poza zakres jest przycinany (speakers.move zwraca clamped).
+Kąt wzorcowy (ideal w layouts(), idealAngle w speakers.list()) to punkt startowy planera; nie każda wartość wzorcowa jest osobnym nakazem Dolby.
+Zakres min/max (range w speakers.list()) obejmuje JUŻ dopuszczalne odstępstwa montażowe. Jego granice są twarde:
+ruch poza zakres jest przycinany (speakers.move zwraca clamped). Wyłączenie angleSnap wyłącza tylko przyciąganie myszą,
+nie rozszerza zakresu; precyzyjne speakers.move nie przyciąga, a speakers.snap(id) ustawia kąt wzorcowy.
+Sufitowe mają dwa wymiary: anglePlane='side', angle/idealAngle/deviationDeg/range dotyczą rzutu BOCZNEGO (przód–tył).
+lateralAlignment podaje osobno rightM, idealRightM i deviationM [m] względem linii faktycznego przedniego L/R po tej samej stronie.
+idealAt to przecięcie obu wzorców, ustawiane przez speakers.alignTop(id). toleranceM=null: karty nie podają liczbowej tolerancji bocznej.
+Poprawny kąt boczny nie dowodzi poprawnego rozstawu lewa–prawa. Zasięg snapa myszy i próg ostrzeżenia tops-misaligned (30 cm)
+są ustawieniami interfejsu/planera, nie tolerancją Dolby. Brak tego ostrzeżenia nie oznacza, że głośnik stoi na linii L/R.
+Jeśli 5.1.4 nie mieści się w pokoju w tych granicach, sprawdź 5.1.2 w jego własnej geometrii. Nie wymuszaj większej liczby
+głośników kosztem pozycjonowania dźwięku ani budżetu. Dobra ocena poziomów nie dowodzi poprawnej lokalizacji obiektów.
 Wyjątek: C można odsunąć od osi do 22°, żeby stanął przed telewizorem wiszącym z boku. Kąty pozostałych głośników liczą się wtedy
 nadal od osi układu, a odchylenie C od 0° zmniejsza margin.
 Uwagi (warnings[].code): off-tv, center-off-axis, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,

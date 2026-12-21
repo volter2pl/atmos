@@ -4,7 +4,9 @@
 
 Wczytaj plan salonu, wskaż telewizor i kanapę, a program rozstawi głośniki zgodnie z kątami Dolby i pokaże, na których miejscach będzie dobrze słychać.
 
-### [▶ Otwórz aplikację](https://volter2pl.github.io/atmos/)
+### [▶ Otwórz planer z MCP](https://atmos.volter.net/)
+
+[Wydanie na GitHub Pages](https://volter2pl.github.io/atmos/) jest publikowane osobno z `main`; może nie zawierać funkcji z brancha MCP.
 
 Działa w przeglądarce, bez konta i bez instalacji. Obraz Twojego planu nie opuszcza komputera.
 

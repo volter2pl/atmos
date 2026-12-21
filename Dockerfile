@@ -1,14 +1,23 @@
-# Serwer MCP (docs/mcp.md). Aplikacja zostaje na GitHub Pages; tu jest tylko jeden plik JS.
+# Serwer MCP i planer z tego samego wydania (docs/mcp.md).
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY scripts/build-mcp.mjs scripts/
-COPY tsconfig.json ./
+COPY scripts scripts
+COPY tsconfig.json vite.config.ts index.html ./
 COPY src src
+COPY public public
+ARG BASE_PATH=/
+ARG VITE_MCP_URL=http://localhost:8788
+ENV BASE_PATH=$BASE_PATH VITE_MCP_URL=$VITE_MCP_URL
+RUN npm run build
 RUN node scripts/build-mcp.mjs http
 
-FROM node:22-slim
+FROM nginx:stable-alpine AS web
+COPY deploy/web.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+
+FROM node:22-slim AS mcp
 WORKDIR /app
 COPY --from=build /app/dist-mcp/atmos-mcp-server.mjs ./
 USER node

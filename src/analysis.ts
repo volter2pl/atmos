@@ -79,6 +79,7 @@ export type Warning =
   | { code: 'stereo-asymmetry'; left: number; right: number }
 
 /** Odchyłka sufitowych od linii przednich L/R, od której pokazujemy uwagę [m] */
+/** Próg uwagi planera, nie tolerancja montażowa określona przez Dolby. */
 export const TOP_ALIGN_TOLERANCE = 0.3
 /** Kąt od osi głośnika sufitowego, od którego radzimy model z regulowanym przetwornikiem [°] */
 export const TOP_OFF_AXIS_DEG = 45
@@ -122,14 +123,7 @@ export function designWarnings(p: Project, allSources: Source[], segments: Segme
   out.push(...enabledWarnings(p, sources, segments))
 
   const tops = readouts.filter((r) => r.def.kind === 'top')
-  const frontLateral = (side: number) => {
-    const f = side < 0 ? p.placements.L : p.placements.R
-    return f?.kind === 'bed' ? f.distance * Math.sin((f.azimuth * Math.PI) / 180) : 0
-  }
-  const misaligned = tops.some((t) => {
-    const pl = p.placements[t.def.id]
-    return pl?.kind === 'top' && Math.abs(pl.lateral - frontLateral(t.def.side)) > TOP_ALIGN_TOLERANCE
-  })
+  const misaligned = tops.some((t) => t.topReference && Math.abs(t.topReference.deviation) > TOP_ALIGN_TOLERANCE)
   if (misaligned) out.push({ code: 'tops-misaligned' })
   const wide = tops.filter((t) => (t.offAxisDeg ?? 0) > TOP_OFF_AXIS_DEG).map((t) => t.def.label)
   if (wide.length) out.push({ code: 'tops-off-axis', speakers: wide })

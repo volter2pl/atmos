@@ -2,14 +2,18 @@
 # Ustawienia możesz zmienić w pliku .env. Instrukcja: docs/mcp.md.
 services:
   atmos-mcp:
-    build: .
+    build:
+      context: .
+      target: mcp
+      args:
+        VITE_MCP_URL: ${MCP_URL:-http://localhost:8788}
     image: atmos-mcp
     restart: unless-stopped
     ports:
       # Tylko lokalnie: HTTPS i domenę zapewnia reverse proxy na tym samym komputerze.
       - "${BIND:-127.0.0.1}:${PORT:-8787}:8787"
     environment:
-      APP_URL: ${APP_URL:-https://volter2pl.github.io/atmos/}
+      APP_URL: ${APP_URL:-http://localhost:8788/}
       TTL_HOURS: ${TTL_HOURS:-24}
       TRUST_PROXY: ${TRUST_PROXY:-1}
     read_only: true
@@ -17,5 +21,21 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
     cpus: 1.5
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+  atmos-web:
+    build:
+      context: .
+      target: web
+      args:
+        VITE_MCP_URL: ${MCP_URL:-http://localhost:8788}
+    image: atmos-web
+    restart: unless-stopped
+    depends_on:
+      atmos-mcp:
+        condition: service_healthy
+    ports:
+      - "${BIND:-127.0.0.1}:${WEB_PORT:-8788}:80"
+    mem_limit: 128m
     logging:
       options: { max-size: 10m, max-file: "3" }

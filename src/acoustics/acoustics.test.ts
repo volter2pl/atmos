@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, reach, snapCenter, snapOrtho, toRad,
+  constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, reach, snapCenter, snapIdeal, snapOrtho, snapReference, toRad, topReferenceOf,
   type Placements,
 } from './geometry'
 import { LAYOUTS, getLayout, type Layout } from './layouts'
@@ -33,6 +33,67 @@ describe('zakresy kątów z kart Dolby', () => {
 })
 
 describe('geometria', () => {
+  it('wzorce sufitowych korzystają z faktycznego L/R po danej stronie, także bez symetrii', () => {
+    for (const layout of [l512, l514]) {
+      const placements: Placements = { ...defaultPlacements(layout, 3), L: { kind: 'bed', azimuth: -23, distance: 2 }, R: { kind: 'bed', azimuth: 30, distance: 4 } }
+      for (const def of layout.speakers) {
+        if (def.kind !== 'top') continue
+        const ref = topReferenceOf(def, placements, H)!
+        expect(ref.referenceSpeaker).toBe(def.side < 0 ? 'L' : 'R')
+        expect(ref.right).toBeCloseTo(def.side < 0 ? -2 * Math.sin(toRad(23)) : 2)
+        expect(ref.fwd).toBeCloseTo(H / Math.tan(toRad(def.elevation.ideal)))
+      }
+    }
+  })
+  it('kąt boczny i linia L/R przyciągają niezależnie, a poza zasięgiem ruch pozostaje precyzyjny', () => {
+    for (const layout of [l512, l514]) for (const def of layout.speakers) {
+      if (def.kind !== 'top') continue
+      const placements = defaultPlacements(layout, 3)
+      const ref = topReferenceOf(def, placements, H)!
+      const closeFwd = H / Math.tan(toRad(def.elevation.ideal + 1))
+      const farFwd = H / Math.tan(toRad(def.elevation.ideal + 4))
+      const nearRight = ref.right + 0.02
+      const farRight = ref.right + def.side * 0.4
+      expect(snapReference(def, placements, closeFwd, nearRight, H, 0.05)).toEqual({ fwd: ref.fwd, right: ref.right })
+      expect(snapReference(def, placements, closeFwd, farRight, H, 0.05)).toEqual({ fwd: ref.fwd, right: farRight })
+      expect(snapReference(def, placements, farFwd, nearRight, H, 0.05)).toEqual({ fwd: farFwd, right: ref.right })
+      expect(snapReference(def, placements, farFwd, farRight, H, 0.05)).toEqual({ fwd: farFwd, right: farRight })
+    }
+  })
+  it('poprawny kąt boczny nie ukrywa błędnego rozstawu w odczytach', () => {
+    const placements = defaultPlacements(l514, 3)
+    const top = placements.TFL
+    if (top.kind !== 'top') throw new Error('TFL')
+    placements.TFL = { ...top, lateral: top.lateral - 1 }
+    const readout = speakerReadouts(sourcesOf(l514, placements)).find((r) => r.def.id === 'TFL')!
+    expect(readout.angle).toBeCloseTo(45)
+    expect(readout.topReference!.deviation).toBeCloseTo(-1)
+  })
+  it('snap do wzorca zachowuje promień i stronę bed, a poza tolerancją nie przesuwa', () => {
+    for (const id of ['L', 'R', 'C', 'Ls', 'Rs']) {
+      const def = l514.speakers.find((s) => s.id === id)!
+      if (def.kind !== 'bed') throw new Error(id)
+      const target = def.azimuth.ideal * (def.side || 1)
+      const input = { fwd: 3 * Math.cos(toRad(target + 1)), right: 3 * Math.sin(toRad(target + 1)) }
+      const snapped = snapIdeal(def, input.fwd, input.right, H)
+      expect(Math.hypot(snapped.fwd, snapped.right)).toBeCloseTo(3)
+      expect(snapped.fwd).toBeCloseTo(3 * Math.cos(toRad(target)))
+      expect(snapped.right).toBeCloseTo(3 * Math.sin(toRad(target)))
+      const far = { fwd: 3 * Math.cos(toRad(target + 3)), right: 3 * Math.sin(toRad(target + 3)) }
+      expect(snapIdeal(def, far.fwd, far.right, H)).toEqual(far)
+    }
+  })
+  it('snap sufitowych zachowuje rozstaw boczny, działa z przodu i z tyłu', () => {
+    for (const layout of [l512, l514]) for (const def of layout.speakers) {
+      if (def.kind !== 'top') continue
+      const right = def.side * 1.1
+      const snapped = snapIdeal(def, H / Math.tan(toRad(def.elevation.ideal + 1)), right, H)
+      expect(snapped.fwd).toBeCloseTo(H / Math.tan(toRad(def.elevation.ideal)))
+      expect(snapped.right).toBe(right)
+      const far = { fwd: H / Math.tan(toRad(def.elevation.ideal + 3)), right }
+      expect(snapIdeal(def, far.fwd, far.right, H)).toEqual(far)
+    }
+  })
   it('przelicza plan <-> układ lokalny dla każdego obrotu', () => {
     for (let k = 0; k < 8; k++) {
       const h = toRad(45 * k)

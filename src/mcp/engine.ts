@@ -15,7 +15,7 @@ export const CHANGES = [
   'walls.add', 'walls.remove', 'walls.move', 'walls.clear',
   'furniture.add', 'furniture.move', 'furniture.resize', 'furniture.rename', 'furniture.remove',
   'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
-  'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit', 'options.set',
+  'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit', 'speakers.snap', 'speakers.alignTop', 'options.set',
   'people.add', 'people.move', 'people.rename', 'people.remove', 'measures.add', 'measures.remove',
 ]
 /** Polecenia, które tylko czytają; ich wynik wraca do agenta w całości */

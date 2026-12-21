@@ -25,11 +25,17 @@ const MAX_VARIANTS = 40
 const INSTRUCTIONS = `Atmos Planer: planowanie głośników Dolby Atmos w pokoju użytkownika. Liczy prawdziwy silnik planera, więc nie odtwarzaj obliczeń samodzielnie i nie zgaduj ocen.
 Kolejność: atmos_project (pokój, miejsca, stan) → atmos_compare (układy) → atmos_try (wiele wariantów naraz) → atmos_draw (pokaż) → atmos_save (oddaj wynik).
 Cel: dobry odsłuch dla wszystkich osób na planie. Główne miejsce to punkt odniesienia dla geometrii głośników, a nie ważniejszy słuchacz.
-Przed pierwszym użyciem poleceń przeczytaj atmos_help. Nie zmieniaj ścian, telewizora ani miejsc osób, jeśli użytkownik o to nie prosił.`
+Przed pierwszym użyciem poleceń przeczytaj atmos_help. Nie zmieniaj ścian, telewizora ani miejsc osób, jeśli użytkownik o to nie prosił.
+idealAngle to kąt wzorcowy planera. range obejmuje już dopuszczalne odstępstwa; granic nie rozszerzamy. Wyłączenie angleSnap dotyczy tylko przyciągania myszą, nie granic.
+Sufitowe: anglePlane=side i range dotyczą tylko rzutu bocznego. Osobno sprawdzaj lateralAlignment.deviationM względem linii L/R; toleranceM=null oznacza brak liczbowej tolerancji Dolby. Poprawny kąt nie dowodzi poprawnego rozstawu. speakers.alignTop ustawia przecięcie obu wzorców; sprawdź, czy mieści się w pokoju.
+Jeśli 5.1.4 nie mieści się w pokoju, sprawdź 5.1.2 w jego własnej geometrii. Nie maksymalizuj liczby głośników kosztem poprawnego pozycjonowania i budżetu. Dobra ocena poziomów nie gwarantuje prawidłowej lokalizacji obiektów.`
 
 const GUIDE = `Narzędzia MCP używają poleceń API planera. Zapis: {"command": "speakers.move", "args": ["L", {"azimuth": 28, "distance": 2.6}]}.
 Polecenia wykonują się po kolei na KOPII projektu; projekt wskazany w "project" nigdy się nie zmienia. Trwały wynik daje tylko atmos_save.
 Bez "project" zaczynasz od pustego arkusza 20 × 20 m ze skalą: walls.add z wymiarami pokoju, tv.set, people.add, layout.select.
+Kąty: idealAngle w speakers.list() = wzorzec planera, range = zakres z uwzględnioną tolerancją montażową. Poza granice nie wychodzimy.
+Sufitowe mają dwa wymiary: anglePlane=side dotyczy przód–tył; lateralAlignment dotyczy rozstawu względem faktycznego L/R. deviationM i deviationDeg są niezależne. toleranceM=null: nie wymyślaj bocznej tolerancji Dolby. speakers.alignTop ustawia oba wzorce, speakers.snap tylko kąt.
+Jeżeli 5.1.4 się nie mieści, sprawdź 5.1.2; nie wymuszaj czterech głośników kosztem geometrii i budżetu. angleSnap wyłącza tylko przyciąganie myszą.
 
 Zmiany: ${CHANGES.join(', ')}.
 Odczyt (wynik wraca w results): ${QUERIES.join(', ')}.
@@ -197,6 +203,8 @@ export function createServer(projects: Projects): McpServer {
     const speakers = out.project.layoutId
       ? (ask(out.project, 'speakers.list') as Record<string, any>[]).map((s) => ({
         id: s.id, name: s.name, at: s.at, angle: s.angle, distance: s.distance, delayMs: s.delayMs, trimDb: s.trimDb,
+        idealAngle: s.idealAngle, deviationDeg: s.deviationDeg, anglePlane: s.anglePlane, range: s.range,
+        ...(s.lateralAlignment ? { lateralAlignment: s.lateralAlignment } : {}),
         walls: s.walls.map((w: { distance: number }) => w.distance),
       }))
       : []

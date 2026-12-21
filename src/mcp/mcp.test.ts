@@ -46,6 +46,18 @@ describe('silnik MCP', () => {
     expect(useProject.getState().plan).toBeNull()
   })
 
+  it('pozwala ustawić oba wzorce sufitowego i oddaje oba odchylenia przez MCP', () => {
+    const result = run(room(), [
+      { command: 'layout.select', args: ['5.1.4'] },
+      { command: 'speakers.alignTop', args: ['TRL'] },
+      { command: 'speakers.list' },
+    ])
+    const speakers = result.results.find((r) => r.command === 'speakers.list')!.result as any[]
+    expect(speakers.find((s) => s.id === 'TRL')).toMatchObject({
+      anglePlane: 'side', deviationDeg: 0, lateralAlignment: { referenceSpeaker: 'L', deviationM: 0, toleranceM: null },
+    })
+  })
+
   it.each(['project.close', 'constructor', '__proto__.x', 'commands', 'speakers', 'toString'])('odrzuca polecenie spoza listy: %s', (command) => {
     expect(() => run(room(), [{ command }])).toThrow(/Nieznane polecenie/)
   })
@@ -114,6 +126,10 @@ describe('serwer HTTP', () => {
     const { project, open, speakers } = data(saved)
     expect(open).toBe(`https://planer.test/atmos/#ai=${project}`)
     expect(speakers).toHaveLength(10)
+    expect(speakers.find((s: { id: string }) => s.id === 'TFL')).toMatchObject({
+      anglePlane: 'side', idealAngle: 45, range: [30, 55],
+      lateralAlignment: { referenceSpeaker: 'L', deviationM: expect.any(Number), toleranceM: null, idealAt: { fwd: expect.any(Number), right: expect.any(Number) } },
+    })
     expect(Buffer.from(saved.content[1].data, 'base64').subarray(1, 4).toString()).toBe('PNG')
     expect(saved._meta['atmos/view']).toMatchObject({ open, svg: expect.stringContaining('<svg'), seats: [{ rating: expect.any(String) }, {}] })
 

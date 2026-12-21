@@ -1,6 +1,6 @@
 import { createApp } from './http'
 
-const { PORT = '8787', HOST = '0.0.0.0', APP_URL = 'https://volter2pl.github.io/atmos/', TTL_HOURS = '24', TRUST_PROXY = '' } = process.env
+const { PORT = '8787', HOST = '0.0.0.0', APP_URL = 'http://localhost:8788/', TTL_HOURS = '24', TRUST_PROXY = '' } = process.env
 const ttlHours = Number(TTL_HOURS)
 if (!(ttlHours > 0)) throw new Error(`TTL_HOURS: podaj liczbę godzin większą od 0 (jest "${TTL_HOURS}").`)
 

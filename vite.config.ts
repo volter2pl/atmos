@@ -18,7 +18,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,pfb,ttf,woff2}'],
         // Serwer MCP do pobrania to plik, a nie strona aplikacji.
-        navigateFallbackDenylist: [/\.mjs$/],
+        navigateFallbackDenylist: [/\.mjs$/, /^\/(?:api(?:\/|$)|mcp(?:\/|$)|health(?:\/|$))/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {
