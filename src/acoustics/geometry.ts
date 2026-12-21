@@ -275,7 +275,7 @@ export function parkPlacements(layout: Layout, placements: Placements, parked: P
  * (parked z parkPlacements), wracają tam; pozostałe (`added`) biorą ustawienie zalecane `fresh`, a nowe sufitowe przesuwają się
  * w bok razem z L/R i przy symetrii trzymają linię sufitowych, które zostały.
  * `previous` to ustawienie zalecane poprzedniego układu: głośnik, którego nikt nie ruszył, bierze zalecane w nowym. Ten sam
- * głośnik może mieć tam inny wzorzec (Ls: 115° w 5.1, 100° w 7.1), a przycięcie do granicy zakresu nie byłoby już zaleceniem.
+ * głośnik może mieć tam inny wzorzec (Ls: 115° w 5.1, 90° w 7.1), a przycięcie do granicy zakresu nie byłoby już zaleceniem.
  */
 export function carryPlacements(
   layout: Layout, current: Placements, parked: Placements, fresh: Placements, h: number, symmetric: boolean, previous: Placements = {},

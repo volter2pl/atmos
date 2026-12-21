@@ -33,6 +33,8 @@ Plan możesz obejrzeć: w przeglądarce zrzutem ekranu, w Node przez atmos.plan.
   {px, py}      piksele obrazu planu (zawsze dostępne, np. do skali)
 
 Wyniki podają {x, y} i {fwd, right}, gdy są znane; atmos.convert(punkt) dodaje piksele.
+Główne miejsce i miejsca osób to środek głowy (uszy) w zwykłej pozycji, nie środek siedziska: przy głowie opartej o oparcie
+punkt leży ok. 20–30 cm bliżej oparcia, a to zmienia kąt surroundu 1,5 m obok o ok. 10°.
 Głośniki: up = wysokość nad uszami. Kierunki na planie (heading.deg): 0° = w prawo, 90° = w dół, zgodnie ze wskazówkami zegara.
 Kąty głośników są w konwencji Dolby, bez znaku strony: azymut od osi patrzenia (L 22–30°, Ls 110–120° w 5.1 i 90–110° w 7.1…),
 elewacja sufitowych w rzucie bocznym (0° = przód, 90° = nad głową, 180° = tył); dla Atmos Enabled to elewacja punktu odbicia.
@@ -64,7 +66,8 @@ się nie liczą), 'film' (domyślny) – filmy i gry. Głośniki stoją w obu tr
 Ocena jest w skali wybranego układu: 4 = tak dobrze, jak ten układ potrafi. Nie porównuj nią różnych układów.
 Do tego jest pole system w evaluate(), compare() i layouts(): category (front | surround | immersive),
   coverage.front/around/above.grade (0 brak głośników, 1 częściowo, 2 w pełni), speakers (bez subwoofera),
-  largestGapDeg (największy kąt w poziomie bez głośnika), rp22Level (najwyższy poziom CEDIA/CTA-RP22 dla takiego składu, 0 = poniżej skali).
+  largestGapDeg (największy kąt w poziomie bez głośnika przy kątach wzorcowych), reachableGapDeg (to samo przy najlepszym
+  symetrycznym ustawieniu w zakresach Dolby; od niego zależy coverage.around.grade), rp22Level (najwyższy poziom CEDIA/CTA-RP22 dla takiego składu, 0 = poniżej skali).
 Wirtualizacji (symulowane boki i góra w 2.1) nie oceniamy: brak głośników to grade 0.
 Progi różnic: CEDIA/CTA-RP22. calibrated = amplituner wyrównał czas i poziom w głównym miejscu; bez tego
 różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdokładniejszego obrazu (sweetSpot).

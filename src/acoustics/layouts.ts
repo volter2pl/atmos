@@ -83,11 +83,11 @@ const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
 export const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
 /**
  * 7.1: surroundy boczne i tylne (karta 7.1.2; oba zakresy mieszczą się w ITU-R BS.2051 dla 0+7+0: 85–110° i 120–150°).
- * Wzorce to wybór planera: 100° to środek zakresu, a 145° to środek zaokrąglony w stronę tyłu, żeby przerwa między tylnymi
- * była 70°, a nie 75°. Uzasadnienie: docs/akustyka.md, część 8.
+ * Wzorzec to linia przerywana na karcie, tak jak 26° dla L/R i 115° dla Ls/Rs w 5.1 (pomiar rysunku: 90,0° i 135,7°;
+ * 90° i 135° to też wartości nominalne BS.2051). Pomiar i skutki: docs/akustyka.md, część 8.
  */
-export const SIDE_SURROUND: AngleRange = { min: 90, ideal: 100, max: 110 }
-export const BACK_SURROUND: AngleRange = { min: 135, ideal: 145, max: 150 }
+export const SIDE_SURROUND: AngleRange = { min: 90, ideal: 90, max: 110 }
+export const BACK_SURROUND: AngleRange = { min: 135, ideal: 135, max: 150 }
 
 const BED_5_1: SpeakerDef[] = [
   { kind: 'bed', id: 'C', label: 'C', name: 'Centralny', side: 0, azimuth: { min: 0, ideal: 0, max: 0 }, offset: FRONT.min },

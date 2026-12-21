@@ -229,13 +229,13 @@ describe('kontrakt API agentów', () => {
 
   it('7.1.2: surroundy z boków i z tyłu, a tylne muszą stać za wszystkimi miejscami', () => {
     const l712 = atmos.layouts().find((l: { id: string }) => l.id === '7.1.2')
-    expect(l712).toMatchObject({ receiver: null, system: { category: 'immersive', largestGapDeg: 74, coverage: { around: { grade: 2 } } } })
-    expect(l712.speakers.find((s: { id: string }) => s.id === 'SBL')).toMatchObject({ kind: 'bed', side: -1, azimuth: { min: 135, ideal: 145, max: 150 } })
+    expect(l712).toMatchObject({ receiver: null, system: { category: 'immersive', largestGapDeg: 90, reachableGapDeg: 60, coverage: { around: { grade: 2 } } } })
+    expect(l712.speakers.find((s: { id: string }) => s.id === 'SBL')).toMatchObject({ kind: 'bed', side: -1, azimuth: { min: 135, ideal: 135, max: 150 } })
     const speakers = atmos.layout.select('7.1.2')
     expect(speakers.map((s: { id: string }) => s.id)).toEqual(['C', 'L', 'R', 'Ls', 'Rs', 'SW', 'SBL', 'SBR', 'TML', 'TMR'])
     const sb = () => atmos.speakers.list().find((s: { id: string }) => s.id === 'SBL')
-    // Tylna ściana jest 0,9 m za miejscem: zalecane ustawienie dosuwa SBL/SBR do niej, z kątem 145°.
-    expect(sb()).toMatchObject({ angle: 145, idealAngle: 145, range: [135, 150] })
+    // Tylna ściana jest 0,9 m za miejscem: zalecane ustawienie dosuwa SBL/SBR do niej, z kątem 135°.
+    expect(sb()).toMatchObject({ angle: 135, idealAngle: 135, range: [135, 150] })
     expect(sb().at.fwd).toBeCloseTo(-0.75, 2)
     expect(atmos.evaluate().summary.warnings).not.toContain('back-not-behind')
     atmos.people.add({ fwd: -0.8, right: 0.4 })

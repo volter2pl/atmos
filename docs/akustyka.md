@@ -13,15 +13,16 @@ Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_
 | C | wszystkie poza 2.1 | 0° (można odsunąć do 22°, patrz niżej) | 0° |
 | L / R | wszystkie | 22–30° | 26° |
 | Ls / Rs | 5.1.x | 110–120° | 115° |
-| Ls / Rs | 7.1.2 | 90–110° | 100° |
-| SBL / SBR | 7.1.2 | 135–150° | 145° |
+| Ls / Rs | 7.1.2 | 90–110° | 90° |
+| SBL / SBR | 7.1.2 | 135–150° | 135° |
 | TFL / TFR | 5.1.4, 5.1.4 hybrydowy | 30–55° | 45° |
 | TRL / TRR | 5.1.4 | 125–150° | 135° |
 | TML / TMR | 5.1.2, 7.1.2 | 65–100° | 80° |
 | FDL / FDR | 5.1.4 Enabled | bez kątów: na L/R albo do 0,9 m od nich | na głośniku |
 | SDL / SDR | 5.1.4 Enabled, 5.1.4 hybrydowy | bez kątów: na Ls/Rs albo do 0,9 m od nich | na głośniku |
 
-- Kolumna „Start” to **kąt wzorcowy planera** (`ideal`), a „Zakres” obejmuje już dopuszczalne odstępstwa montażowe. Wzorzec nie zawsze jest osobną wartością nakazaną przez Dolby (np. 26° to środek zakresu 22–30°).
+- Kolumna „Start” to **kąt wzorcowy planera** (`ideal`), a „Zakres” obejmuje już dopuszczalne odstępstwa montażowe. Dla głośników na wysokości uszu wzorzec to linia przerywana z rysunku karty, która biegnie od miejsca do głośnika. Karta podpisuje liczbami tylko granice zakresu, więc kąt linii zmierzyliśmy na obrazie z PDF, od przecięcia linii 0° i 90°: L/R 25,7°, Ls/Rs 115,2° na karcie 5.1.2 oraz 90,0° i 135,7° na karcie 7.1.2. Zaokrąglamy do 26°, 115°, 90° i 135°; przy tylnych to też podpis przy linii i wartość nominalna ITU-R BS.2051.
+- **Punkt miejsca to głowa** (środek między uszami), nie środek siedziska. Kąty, czasy i poziomy liczy się tam, gdzie słychać: RP22 mierzy odległości od środka głowy, Dolby podaje uszy na wysokości 1,2 m, a na rysunkach z boku kąty sufitowych wychodzą z głowy. Na kartach głowa wyprostowanego słuchacza jest nad środkiem siedziska, więc oba punkty się pokrywają. Kto opiera głowę o oparcie, ma ją zwykle 20–30 cm dalej od ekranu niż środek siedziska. Dla surroundu 1,5 m obok 25 cm zmienia kąt z 90° na ok. 80°, a tylny 135° na ok. 127°, czyli poza kartę. Dla L/R 3 m dalej to ok. 2°. Interfejs i help API proszą o zaznaczenie głowy.
 - Zacieniowany obszar na planie pokazuje zakres kąta. Dla sufitowych jest to wyłącznie kąt w **rzucie bocznym** (`elevation`), nie pełna elewacja 3D. Drugi wymiar to rozstaw lewa–prawa: linia od faktycznego przedniego L/R po tej samej stronie. Przecięcie obu linii jest pozycją wzorcową; rozstaw może być asymetryczny, jeśli L i R stoją asymetrycznie.
 - Opcja „Przyciągaj do wzorca” działa niezależnie dla kąta (w pobliżu ±2°) i linii L/R (zasięg myszy 10 pikseli ekranu). To zasięgi chwytania, nie tolerancje Dolby. Wyłączenie pozwala ustawiać dokładniej, ale nie rozszerza zakresu kąta. API `speakers.move` zachowuje precyzję niezależnie od tej opcji; `speakers.snap` ustawia sam kąt, a `speakers.alignTop` oba wymiary sufitowego.
 - Karty Dolby nie określają liczbowej tolerancji odejścia w bok od linii L/R. Raportujemy odchylenie w metrach (`lateralAlignment.deviationM`) i brak takiej tolerancji (`toleranceM: null`). Próg uwagi `tops-misaligned` (30 cm) jest założeniem planera; brak uwagi nie potwierdza ustawienia na linii. Poprawny kąt boczny nie potwierdza poprawnego rozstawu.
@@ -232,7 +233,7 @@ Jedna skala nie wystarcza. Gdyby 2.1 tracił punkty za brak surroundów, nigdy n
 | Część | Brak | Częściowo | W pełni | Podstawa |
 |---|---|---|---|---|
 | Przód | – | głos pozorny między L i R | głośnik centralny | część 4 |
-| Wokół | brak surroundów | przerwa ponad 80° | żadna przerwa ponad 80° | [RP22][rp22], parametr 5, poziom 2 |
+| Wokół | brak surroundów | przerwa ponad 80° nawet w zakresach karty | w zakresach karty da się zejść do 80° | [RP22][rp22], parametr 5, poziom 2 |
 | Góra | brak | 2 sufitowe, Atmos Enabled albo układ hybrydowy | co najmniej 4 sufitowe | RP22 5.8.2 i parametr 8 |
 
 RP22 stosuje próg 80° do sąsiednich surroundów. Użycie go dla całego kręgu to **założenie**. Zgadza się z aneksem E: 5.1.4 ma lukę między ekranem a surroundami, a 7.1.4 to „minimum pełnego otoczenia”.
@@ -243,7 +244,7 @@ RP22 stosuje próg 80° do sąsiednich surroundów. Użycie go dla całego kręg
 
 **Czy więcej głośników słychać.** [Eaton i Lee (2022)][eaton] porównali 2.0, 5.0, 5.1.4 (bez subwoofera) i 22.2 na nagraniach muzyki klasycznej, dla słuchacza w środku. Stereo wypadło zwykle istotnie gorzej od surroundu, z wyjątkami w poczuciu obecności. Między 5.0 a układem z czterema głośnikami górnymi na ogół nie było istotnej różnicy. Autorzy zaznaczają, że w filmie, z dźwiękami umieszczonymi nad głową, może być inaczej. Dlatego nie zamieniamy zasięgu na procenty ani punkty.
 
-**Głośniki boczne** nie mają osobnej kategorii, ale zmniejszają największą przerwę. Układy 5.1.x mają za słuchaczem 130° bez głośnika, więc „wokół: w pełni” daje dopiero druga para surroundów: 7.1.2 ma przy kątach wzorcowych największą przerwę 74° (część 8). Zasięg liczymy dla wzorców, więc ustawienie na granicach zakresów (L 22°, Ls 110°: przerwa 88°) tego nie zmienia.
+**Głośniki boczne** nie mają osobnej kategorii, ale zmniejszają największą przerwę. Ocena „Wokół” mówi, co system potrafi, więc liczymy ją dla najlepszego symetrycznego ustawienia w zakresach karty (przegląd co 1°, `reachableGap`). Pole `largestGapDeg` i opis podają przerwę przy kątach wzorcowych. Układy 5.1.x mają za słuchaczem 130° bez głośnika, a w zakresach karty co najmniej 120°, więc zostają „częściowo”. W 7.1.2 przy wzorcach przerwa między tylnymi ma 90°, ale z tylnymi bliżej 150° wszystkie przerwy mają 60° (część 8). Dlatego 7.1.2 ma „w pełni”, a opis podpowiada to przesunięcie. Zgadza się to z aneksem E RP22, który nazywa 7.1.x minimum pełnego otoczenia.
 
 ## 6. Tryb „Muzyka stereo”
 
@@ -298,41 +299,41 @@ Karta `notes/7_1_2_overhead_speaker_setup.pdf`. Od 5.1.2 różni się tylko gło
 
 | Głośniki | 5.1.2 | 7.1.2 (karta Dolby) | ITU-R BS.2051-3, układ I (0+7+0) |
 |---|---|---|---|
-| Ls / Rs | 110–120°, wzorzec 115° | 90–110°, wzorzec 100° | 85–110°, nominalnie 90° |
-| SBL / SBR | – | 135–150°, wzorzec 145° | 120–150°, nominalnie 135° |
+| Ls / Rs | 110–120°, wzorzec 115° | 90–110°, wzorzec 90° | 85–110°, nominalnie 90° |
+| SBL / SBR | – | 135–150°, wzorzec 135° | 120–150°, nominalnie 135° |
 
 Te same zakresy pokazuje rysunek układu 7.1 w [wytycznych Dolby 2018][dolby18] (s. 33). Zakresy Dolby mieszczą się w zakresach [ITU-R BS.2051][bs2051].
 
-### Skąd wzorce 100° i 145°
+### Wzorce: linie przerywane z karty
 
-Karta podaje zakresy, ale nie wzorzec. Wybraliśmy go sami (**założenie planera**). Wzorzec ustawia głośnik na starcie, przyciąga go przy przeciąganiu i wyznacza przerwy w części „Co daje system”. Oceny miejsca nie zmienia: ta zależy od faktycznych kątów i zakresu.
+Wzorzec to linia przerywana, którą karta prowadzi od miejsca do głośnika. Boczna biegnie poziomo, na 90,0°, a łuk do 110° pokazuje, o ile można ją odchylić do tyłu. Tylna wychodzi pod kątem 135,7° (pomiar rysunku, część 1), a łuk sięga 150°. Ta sama zasada daje wzorce 26° i 115° z karty 5.1.2, których planer używał od początku. Wzorzec ustawia głośnik na starcie, przyciąga go przy przeciąganiu i wyznacza przerwy w opisie „Co daje system”. Oceny miejsca nie zmienia, bo ta zależy od faktycznych kątów.
 
-- **100°** to środek zakresu bocznego. Do obu granic zostaje 10°, czyli rozmycie lokalizacji z części 2. Przy 90° i surroundzie 1,5 m od głównego miejsca osoba siedząca 30 cm dalej od ekranu słyszałaby go już pod kątem około 79°, czyli z przodu (próg 80°). Przy 110° surround stałby tam, gdzie w 5.1.
-- **145°** to środek zakresu tylnego (142,5°) zaokrąglony w stronę tyłu. Przerwa między SBL i SBR spada z 75° do 70°.
-- Przerwy przy wzorcach: L–Ls 74°, Ls–SBL 45°, SBL–SBR 70°. Każda jest mniejsza niż 80°, czyli próg [RP22][rp22] dla sąsiednich surroundów na poziomie 2 (parametr 5).
-- Poziom 3 RP22 (60°) daje tylko ustawienie ±30°, ±90°, ±150°: sześć głośników co 60°. Taki układ zaproponowali już [Theile i Plenge (1977)][theile]. Nie bierzemy go jako wzorca, bo wszystkie trzy pary stałyby na granicach zakresów Dolby. Każdy błąd montażu wyprowadzałby je poza kartę, a w planerze głośnik stałby wciąż na krawędzi blokady. Można je tak ustawić ręcznie.
+Oba wzorce leżą na granicach zakresów. Na karcie 5.1.2 linie są w środku zakresów, a tu Dolby rysuje głośniki na skraju i pokazuje, w którą stronę wolno je odsunąć. Ma to dwa skutki, opisane niżej: przerwę 90° między tylnymi i surround boczny widziany z sąsiednich miejsc lekko z przodu.
 
 ### Co daje druga para surroundów
 
-W 5.1 dźwięk zza głowy powstaje jako źródło pozorne między Ls i Rs, a przerwa za słuchaczem ma 130°. Theile i Plenge zmierzyli, że źródła pozorne z boku są niestabilne. Para głośników o rozwarciu 60° wokół kierunku 90° przy różnicy 6 dB przesuwa obraz o ponad 40°, a ta sama para z przodu o około 14°. Rozrzut między słuchaczami był przy tym bardzo duży. Wniosek autorów: kierunki z boku muszą grać prawdziwe głośniki. RP22 opisuje układy 5.1.2 i 5.1.4 jako „unstable rear image” (aneks E.2.2 i E.2.3).
+W 5.1 dźwięk zza głowy powstaje jako źródło pozorne między Ls i Rs, a przerwa za słuchaczem ma 130°. [Theile i Plenge (1977)][theile] zmierzyli, że źródła pozorne z boku są niestabilne. Para głośników o rozwarciu 60° wokół kierunku 90° przy różnicy 6 dB przesuwa obraz o ponad 40°, a ta sama para z przodu o około 14°. Rozrzut między słuchaczami był przy tym bardzo duży. Wniosek autorów: kierunki z boku muszą grać prawdziwe głośniki. RP22 opisuje układy 5.1.2 i 5.1.4 jako „unstable rear image” (aneks E.2.2 i E.2.3).
 
-W 7.1.2 boki i tył mają własne głośniki, a największa przerwa spada do 74°. Dlatego w części „Co daje system” 7.1.2 ma „wokół: w pełni”, a 5.1.2 „częściowo”. Poziom RP22 dla składu systemu zostaje 1: głośników bez subwoofera jest 9, a poziom 2 wymaga 11.
+W 7.1.2 boki i tył mają własne głośniki. Przy wzorcach przerwy wynoszą L–Ls 64°, Ls–SBL 45° i SBL–SBR 90°. Ostatnia przekracza próg RP22 dla sąsiednich surroundów na poziomie 2 (80°, parametr 5), ale karta pozwala ją zamknąć. Tylne na 150° i L na 30° dają ustawienie co 60°: ±30°, ±90°, ±150°. Spełnia ono nawet poziom 3 RP22 (60°), a jako sześć głośników dookoła zaproponowali je już Theile i Plenge. Dlatego „Wokół” ma w 7.1.2 ocenę „w pełni” (część 5), a opis podpowiada przesunięcie tylnych. Para za słuchaczem jest symetryczna względem głowy, tak jak L i R, więc źródło pozorne pośrodku jest stabilniejsze niż między głośnikami z boku. Progu dla takiej pary nie znaleźliśmy. Poziom RP22 dla składu systemu zostaje 1: głośników bez subwoofera jest 9, a poziom 2 wymaga 11.
 
 ### Ocena miejsca
 
 Progi różnic się nie zmieniają. Część „Otoczenie” porównuje poziomy wszystkich czterech surroundów, bo RP22 (parametr 6) liczy różnicę między dowolnymi dwoma. Warunek kierunku z przodu (80°) działa jak w 5.1 i dotyczy każdego surroundu osobno. Warunek strony ma dla surroundów tylnych tolerancję, opisaną niżej.
 
-W dużym pokoju 7.1.2 ocenia miejsca tak samo jak 5.1.2. Różnica pojawia się, gdy kanapa stoi blisko tylnej ściany. Surroundy tylne trzeba wtedy dosunąć do ściany, więc grają tuż za głowami. Ustawienie zalecane, L/R 3 m od głównego miejsca, kalibracja w głównym miejscu, osoby obok na tej samej kanapie:
+**Surround boczny z sąsiednich miejsc.** Kąty liczymy od kierunku na głośnik centralny, bo tam patrzy widz. Kto siedzi 0,6 m obok głównego miejsca, przy ekranie 3 m dalej jest obrócony o 11°. Dalszy surround boczny na 90° widzi więc pod kątem 79°, czyli poniżej progu 80°, i część „Otoczenie” traci poziom. Przy surroundach 3 m od miejsca dzieje się tak od ok. 0,53 m w bok. W 5.1 surround stoi na 115°, więc ten sam widz ma go pod kątem 104°. Pomaga odchylenie bocznych do tyłu: przy 95° ta sama osoba nie traci poziomu. Próg 80° to **założenie** (90° minus rozmycie lokalizacji). RP22 (5.6.1) dopuszcza surroundy boczne nawet do 0,5 m przed pierwszym rzędem, a to z miejsca 1,5–2 m od nich daje 72–76°. Nasz próg jest więc ostrzejszy od strefy RP22.
 
-| Ściana za głównym miejscem | Układ | 0,6 m w bok | 0,9 m w bok |
-|---|---|---|---|
-| 3 m | 5.1.2 i 7.1.2 | bardzo dobrze | dobrze |
-| 0,9 m | 5.1.2 | dobrze | słabiej |
-| 0,9 m | 7.1.2 | dobrze | dominuje bliski głośnik |
-| 0,7 m | 5.1.2 | słabiej | dominuje bliski głośnik |
-| 0,7 m | 7.1.2 | dominuje bliski głośnik | dominuje bliski głośnik |
+**Kanapa przy tylnej ścianie.** Surroundy tylne trzeba wtedy dosunąć do ściany, więc grają tuż za głowami. Ustawienie zalecane, L/R 3 m od głównego miejsca, kalibracja w głównym miejscu, osoby obok na tej samej kanapie:
 
-Przy ścianie 0,9 m za miejscem SBL i SBR stoją 0,53 m od osi i 0,75 m za kanapą. Osoba 0,9 m w bok słyszy SBR 26° po złej stronie kierunku „prosto do tyłu”, a do tego głośniej od reszty. Zgadza się to z [RP22][rp22] (4.1.4): gdy kanapa musi stać przy tylnej ścianie, nie stosuje się surroundów tylnych, a 5.1 jest lepszy niż 7.1. Aneks E (E.2.4) pisze to samo o 7.1.4. Model dochodzi do tego sam, bez osobnego progu odległości od ściany.
+| Ściana za głównym miejscem | Układ | 0,3 m w bok | 0,6 m w bok | 0,9 m w bok |
+|---|---|---|---|---|
+| 3 m | 5.1.2 | bardzo dobrze | bardzo dobrze | dobrze |
+| 3 m | 7.1.2 | bardzo dobrze | dobrze (z przodu) | słabiej (z przodu) |
+| 0,9 m | 5.1.2 | bardzo dobrze | dobrze | słabiej |
+| 0,9 m | 7.1.2 | bardzo dobrze | dominuje bliski głośnik | dominuje bliski głośnik |
+| 0,7 m | 5.1.2 | bardzo dobrze | słabiej | dominuje bliski głośnik |
+| 0,7 m | 7.1.2 | dobrze | dominuje bliski głośnik | dominuje bliski głośnik |
+
+„Z przodu” oznacza obniżkę opisaną wyżej. Przy ścianie 0,9 m za miejscem SBL i SBR stoją 0,75 m za uszami i 0,75 m od osi. Osoba 0,9 m w bok ma SBR 11° po złej stronie kierunku „prosto do tyłu”, a do tego głośniejszy od reszty. Zgadza się to z [RP22][rp22] (4.1.4): gdy kanapa musi stać przy tylnej ścianie, nie stosuje się surroundów tylnych, a 5.1 jest lepszy niż 7.1. Aneks E (E.2.4) pisze to samo o 7.1.4. Model dochodzi do tego sam, bez osobnego progu odległości od ściany.
 
 **Strona surroundu tylnego.** Dla Ls i Rs zła strona to sam znak: lewy surround po prawej stronie słuchacza. Surround tylny stoi za miejscami, a RP22 (rysunek 5-11) rysuje jego strefę tuż za obszarem odsłuchu, po swojej połowie. Z miejsca blisko jego linii słychać go więc prawie dokładnie z tyłu. Dlatego dla SBL i SBR zła strona zaczyna się dopiero 10° za kierunkiem „prosto do tyłu”, czyli od rozmycia lokalizacji z części 2 (**założenie**). Przykład z prawdziwego projektu: fotel 2,1 m przed SBR i 8 cm na zewnątrz od jego linii ma go 2° za tym kierunkiem. Sam znak obniżyłby ocenę o poziom, choć tego błędu nie da się usłyszeć. Ls i Rs liczymy jak dotąd, więc wyniki 5.1 się nie zmieniły.
 
@@ -342,12 +343,12 @@ Przy ścianie 0,9 m za miejscem SBL i SBR stoją 0,53 m od osi i 0,75 m za kanap
 
 ### Zmiana systemu
 
-Ls i Rs są w obu systemach, ale mają inny zakres. Nieruszone przechodzą na wzorzec nowego systemu: 115° w 5.1 i 100° w 7.1. Przesunięte zostają na miejscu albo stają na najbliższej granicy zakresu, np. 112° z 5.1.2 daje 110° w 7.1.2. Po powrocie do 5.1.2 surround zostaje na 110°, bo to nadal zakres 5.1.
+Ls i Rs są w obu systemach, ale mają inny zakres. Nieruszone przechodzą na wzorzec nowego systemu: 115° w 5.1 i 90° w 7.1. Przesunięte zostają na miejscu albo stają na najbliższej granicy zakresu, np. 112° z 5.1.2 daje 110° w 7.1.2. Po powrocie do 5.1.2 surround zostaje na 110°, bo to nadal zakres 5.1.
 
 ### Czego nie liczymy
 
 - **Wysokość surroundów tylnych.** Dolby zaleca tę samą wysokość co głośniki przednie, a gdy się nie da, najwyżej 1,25 tej wysokości ([wytyczne 2018][dolby18], rozdz. 2). Model zakłada wszystkie głośniki na wysokości uszu.
-- **Kąt między sąsiednimi surroundami w każdym miejscu.** RP22 (parametr 5) mierzy go z każdego miejsca. My liczymy przerwy tylko dla kątów wzorcowych, jako zasięg systemu. Ocena miejsca wychwytuje tylko skrajny przypadek: surround słyszany ze złej strony albo z przodu.
+- **Kąt między sąsiednimi surroundami w każdym miejscu.** RP22 (parametr 5) mierzy go z każdego miejsca. My liczymy przerwy tylko jako zasięg systemu. Ocena miejsca wychwytuje tylko skrajny przypadek: surround słyszany ze złej strony albo z przodu.
 - **Kilka rzędów.** RP22 (5.6.2) uprzedza, że przy jednym surroundzie na stronę każdy rząd słyszy boki inaczej. Model ocenia każdą osobę osobno, więc to widać w ocenach, ale nie radzimy dodatkowych surroundów.
 - **Surroundy dipolowe.** Dolby ich nie zaleca. Model zakłada zwykłe głośniki.
 

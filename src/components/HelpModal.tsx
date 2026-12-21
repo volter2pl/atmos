@@ -85,9 +85,14 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           oceniamy po kątach, odbijające po przewadze odbicia, a głośność porównujemy między wszystkimi czterema. Różnicy barwy między parami nie liczymy.
         </Text>
         <Text size="sm" mt={4}>
-          <b>Układ 7.1.2</b> ma surroundy z boków (90–110°) i z tyłu (135–150°). Dźwięk z tyłu gra wtedy prawdziwy głośnik, a nie
-          źródło pozorne między surroundami, które z boku i z tyłu słychać niepewnie. Głośność porównujemy między wszystkimi czterema surroundami.
-          Tylne muszą stać za wszystkimi miejscami. Przy kanapie pod tylną ścianą grają tuż przy uszach i wtedy lepszy jest 5.1.2.
+          <b>Układ 7.1.2</b> ma surroundy z boków (90–110°) i z tyłu (135–150°). Wzorce 90° i 135° to linie przerywane na karcie Dolby.
+          Dźwięk z tyłu gra wtedy prawdziwy głośnik, a nie źródło pozorne między surroundami, które z boku i z tyłu słychać niepewnie.
+          Głośność porównujemy między wszystkimi czterema surroundami. Tylne muszą stać za wszystkimi miejscami. Przy kanapie pod tylną ścianą
+          grają tuż przy uszach i wtedy lepszy jest 5.1.2.
+        </Text>
+        <Text size="sm" mt={4}>
+          <b>Miejsce to głowa.</b> Kąty Dolby liczy się od uszu. Na kartach głowa jest nad środkiem siedziska, bo słuchacz siedzi prosto.
+          Jeśli opierasz głowę o oparcie, zaznacz miejsce bliżej oparcia: 25 cm różnicy zmienia kąt surroundu stojącego 1,5 m obok o ok. 10°.
         </Text>
       </div>
       <div>

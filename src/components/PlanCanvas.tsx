@@ -589,7 +589,7 @@ const hintFor = (step: string, started: boolean, blank = false, placed = false) 
     ? started ? 'Kliknij narożnik lub wpisz długość w cm. Esc kończy' : placed ? 'Kliknij początek ściany albo przeciągnij istniejącą' : `Kliknij początek ściany${blank ? '. Kratka ma 1 m' : ''}`
     : step === 'scale'
     ? started ? 'Kliknij koniec wymiaru' : 'Kliknij początek znanego wymiaru na planie'
-    : started ? 'Kliknij miejsce, z którego oglądasz – strzałka wskaże telewizor' : placed ? 'Przeciągnij telewizor lub miejsce albo kliknij od nowa' : 'Kliknij środek telewizora'
+    : started ? 'Kliknij miejsce głowy widza – strzałka wskaże telewizor' : placed ? 'Przeciągnij telewizor lub miejsce albo kliknij od nowa' : 'Kliknij środek telewizora'
 
 const Hint = ({ children }: { children: React.ReactNode }) => (
   <Paper className="hint" shadow="sm" withBorder><Text size="sm" fw={600}>{children}</Text></Paper>

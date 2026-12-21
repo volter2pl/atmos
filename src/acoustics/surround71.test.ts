@@ -23,8 +23,9 @@ const room = (layout: typeof l712, back: number, calibrated = true) => {
 describe('układ 7.1.2', () => {
   it('ma skład i kąty z karty Dolby', () => {
     expect(l712.speakers.map((s) => s.id)).toEqual(['C', 'L', 'R', 'Ls', 'Rs', 'SW', 'SBL', 'SBR', 'TML', 'TMR'])
-    expect(def('Ls')).toMatchObject({ kind: 'bed', azimuth: { min: 90, ideal: 100, max: 110 } })
-    expect(def('SBR')).toMatchObject({ kind: 'bed', side: 1, mirror: 'SBL', back: true, azimuth: { min: 135, ideal: 145, max: 150 } })
+    // Wzorce to linie przerywane na karcie (pomiar rysunku: 90,0° i 135,7°), jak 26° i 115° na karcie 5.1.2.
+    expect(def('Ls')).toMatchObject({ kind: 'bed', azimuth: { min: 90, ideal: 90, max: 110 } })
+    expect(def('SBR')).toMatchObject({ kind: 'bed', side: 1, mirror: 'SBL', back: true, azimuth: { min: 135, ideal: 135, max: 150 } })
     expect(def('Ls')).not.toHaveProperty('back')
     // Para sufitowa taka sama jak w 5.1.2, a w 5.1 surroundy zostają przy 110–120°.
     expect(def('TML')).toEqual(def('TML', l512))
@@ -44,13 +45,16 @@ describe('układ 7.1.2', () => {
     expect(constrain(def('SBR'), -3, 0.2, H)).toMatchObject({ kind: 'bed', azimuth: expect.closeTo(150) })
   })
 
-  it('co daje system: otoczenie w pełni, bo żadna przerwa nie przekracza 80° (RP22, parametr 5)', () => {
+  it('co daje system: otoczenie w pełni, bo w zakresach karty żadna przerwa nie musi przekraczać 80° (RP22, parametr 5)', () => {
     const c = coverageOf(l712)
     expect(c).toMatchObject({ category: 'immersive', speakers: 9, rp22Level: 1, areas: { around: { grade: 2 }, above: { grade: 1 } } })
-    // Przerwy przy wzorcach: L–Ls 74°, Ls–SBL 45°, między tylnymi 70°. W 5.1 tył ma 130° bez głośnika.
-    expect(c.largestGap).toBeCloseTo(74)
-    expect(coverageOf(l512).largestGap).toBeCloseTo(130)
-    expect(coverageOf(l512).areas.around.grade).toBe(1)
+    // Przy wzorcach: L–Ls 64°, Ls–SBL 45°, między tylnymi 90°. W zakresach karty: L 30°, Ls 90°, SBL 150°, czyli co 60°.
+    expect(c.largestGap).toBeCloseTo(90)
+    expect(c.reachableGap).toBeCloseTo(60)
+    expect(c.areas.around.text).toContain('da się ją zmniejszyć do 60°')
+    // W 5.1 tył ma 130° bez głośnika, a w zakresach karty co najmniej 120°.
+    expect(coverageOf(l512)).toMatchObject({ largestGap: 130, reachableGap: 120, areas: { around: { grade: 1 } } })
+    expect(coverageOf(l512).areas.around.text).not.toContain('zmniejszyć')
     // Na liście interfejsu po wszystkich 5.1, choć głośników ma tyle co 5.1.4.
     expect([...LAYOUTS].sort(bySize).at(-1)!.id).toBe('7.1.2')
   })
@@ -60,45 +64,50 @@ describe('układ 7.1.2', () => {
     expect(layout.speakers.map((s) => s.id)).toEqual(['L', 'R', 'SW'])
   })
 
-  it('w dużym pokoju ocenia miejsca obok głównego tak jak 5.1.2', () => {
-    for (const r of [0, 0.3, 0.6, 0.9]) {
-      expect(room(l712, 3).evaluate(0, r).level, `${r} m w bok`).toBe(room(l512, 3).evaluate(0, r).level)
-    }
+  it('tabela w docs/akustyka.md, część 8: miejsca 0,3, 0,6 i 0,9 m obok głównego', () => {
+    const levels = (layout: typeof l712, back: number) => [0.3, 0.6, 0.9].map((r) => room(layout, back).evaluate(0, r).level)
+    expect(levels(l512, 3)).toEqual([4, 4, 3])
+    expect(levels(l712, 3)).toEqual([4, 3, 2])
+    expect(levels(l512, 0.9)).toEqual([4, 3, 2])
+    expect(levels(l712, 0.9)).toEqual([4, 1, 1])
+    expect(levels(l512, 0.7)).toEqual([4, 2, 1])
+    expect(levels(l712, 0.7)).toEqual([3, 1, 1])
     expect(room(l712, 3).evaluate(0, 0)).toMatchObject({ level: 4, parts: { surround: { level: 4 } } })
-    // Tabela w docs/akustyka.md, część 8.
-    expect([0.6, 0.9].map((r) => room(l712, 3).evaluate(0, r).level)).toEqual([4, 3])
   })
 
-  it('kanapa blisko tylnej ściany: surround tylny dominuje szybciej niż w 5.1.2 (RP22 4.1.4)', () => {
-    // Tabela w docs/akustyka.md, część 8: poziomy 0,6 i 0,9 m w bok od głównego miejsca.
-    const levels = (layout: typeof l712, back: number) => [0.6, 0.9].map((r) => room(layout, back).evaluate(0, r).level)
-    expect(levels(l512, 0.9)).toEqual([3, 2])
-    expect(levels(l712, 0.9)).toEqual([3, 1])
-    expect(levels(l512, 0.7)).toEqual([2, 1])
-    expect(levels(l712, 0.7)).toEqual([1, 1])
-    // Ściana 0,9 m za miejscem: SBL/SBR dosunięte do 0,93 m od uszu, 0,53 m od osi.
+  it('surround boczny na 90°: kto patrzy na ekran z miejsca 0,6 m obok, widzi dalszy pod kątem 79° (próg „z przodu” 80°)', () => {
+    const q = room(l712, 3).evaluate(0, 0.6)
+    expect(q.parts.surround).toMatchObject({ level: 3, issue: 'front' })
+    expect(reason(q)).toBe('Surround słychać bardziej z przodu niż z boku.')
+    // Ten sam pokój, boczne na 95°: bez tej obniżki.
+    const p = { ...defaultPlacements(l712, 3), Ls: { kind: 'bed' as const, azimuth: -95, distance: 3 }, Rs: { kind: 'bed' as const, azimuth: 95, distance: 3 } }
+    expect(createEvaluator(l712, toSources(l712, p, H), true, TV)(0, 0.6).parts.surround!.issue).toBeUndefined()
+  })
+
+  it('kanapa blisko tylnej ściany: surroundy tylne grają tuż za głowami (RP22 4.1.4)', () => {
+    // Ściana 0,9 m za miejscem: SBL/SBR dosunięte do 0,75 m za uszy i 0,75 m od osi.
     const near = room(l712, 0.9)
     const sb = near.sources.find((s) => s.def.id === 'SBR')!.pos
     expect(sb.fwd).toBeCloseTo(-0.75, 2)
-    expect(sb.right).toBeCloseTo(0.53, 2)
-    // Główne miejsce wyrównuje kalibracja. 0,9 m w bok SBR jest 26° po lewej od kierunku „prosto do tyłu”.
+    expect(sb.right).toBeCloseTo(0.75, 2)
+    // Główne miejsce wyrównuje kalibracja. 0,9 m w bok SBR jest 11° po lewej od kierunku „prosto do tyłu”.
     expect(near.evaluate(0, 0).level).toBe(4)
     expect(near.evaluate(0, 0.9)).toMatchObject({ level: 1, parts: { surround: { issue: 'side' } } })
     expect(reason(near.evaluate(0, 0.9))).toBe('Lewy i prawy surround słychać z tej samej strony.')
   })
 
   it('surround tylny prawie dokładnie za miejscem nie gra „ze złej strony”; boczny w tym samym miejscu tak', () => {
-    // Fotel z przodu, 8 cm na zewnątrz od linii SBR: SBR jest 2° za linią środka, czyli w granicach rozmycia (10°).
+    // Fotel z przodu, 8 cm na zewnątrz od linii SBR: SBR jest 2° za kierunkiem „prosto do tyłu”, w granicach rozmycia (10°).
     // Jak w salonie z kanapą za głównym miejscem: SBL/SBR 1,5 m od niego.
-    const base = { ...defaultPlacements(l712, 3), SBL: { kind: 'bed' as const, azimuth: -145, distance: 1.5 }, SBR: { kind: 'bed' as const, azimuth: 145, distance: 1.5 } }
+    const base = { ...defaultPlacements(l712, 3), SBL: { kind: 'bed' as const, azimuth: -135, distance: 1.5 }, SBR: { kind: 'bed' as const, azimuth: 135, distance: 1.5 } }
     const sbr = placementToLocal(base.SBR, H)
     const seat = { fwd: 0.9, right: sbr.right + 0.08 }
     const evaluate = createEvaluator(l712, toSources(l712, base, H), true, TV)
-    expect(evaluate(seat.fwd, seat.right).parts.surround!.issue).toBeUndefined()
-    // Ten sam przypadek dla surroundu bocznego (bez flagi back) daje 'side', jak dotąd w 5.1.
+    expect(evaluate(seat.fwd, seat.right).parts.surround!.issue).not.toBe('side')
+    // Ten sam przypadek dla surroundu bez flagi back daje 'side', jak dotąd w 5.1.
     const sideOnly = { ...l712, speakers: l712.speakers.map((d) => (d.kind === 'bed' && d.back ? { ...d, back: undefined } : d)) }
     expect(createEvaluator(sideOnly, toSources(sideOnly, base, H), true, TV)(seat.fwd, seat.right).parts.surround!.issue).toBe('side')
-    // Dalej niż 10° za linią środka: zła strona także dla tylnego.
+    // Dalej niż 10° za kierunkiem do tyłu: zła strona także dla tylnego.
     const far = { fwd: sbr.fwd + 1, right: sbr.right + Math.tan((12 * Math.PI) / 180) }
     expect(evaluate(far.fwd, far.right).parts.surround!.issue).toBe('side')
   })
@@ -124,7 +133,7 @@ describe('układ 7.1.2', () => {
   it('ustawienie zalecane stawia surroundy tylne za głównym miejscem w równej odległości', () => {
     const p = defaultPlacements(l712, 3)
     const at = placementToLocal(p.SBL, H)
-    expect(at.fwd).toBeCloseTo(3 * Math.cos((145 * Math.PI) / 180))
+    expect(at.fwd).toBeCloseTo(3 * Math.cos((135 * Math.PI) / 180))
     expect(Math.hypot(at.fwd, at.right)).toBeCloseTo(3)
   })
 })

@@ -44,7 +44,7 @@ describe('zmiana systemu', () => {
     const az = (id: string) => { const p = S().placements[id]; return p.kind === 'bed' ? Math.abs(p.azimuth) : NaN }
     S().switchLayout('5.1.2')
     S().switchLayout('7.1.2')
-    expect([az('Ls'), az('Rs'), az('SBL')]).toEqual([100, 100, 145])
+    expect([az('Ls'), az('Rs'), az('SBL')]).toEqual([90, 90, 135])
     S().switchLayout('5.1.2')
     expect(az('Ls')).toBe(115)
     S().moveSpeaker('Ls', -1, -2.4)
@@ -53,7 +53,7 @@ describe('zmiana systemu', () => {
     S().switchLayout('7.1.2')
     expect(az('Ls')).toBeCloseTo(110)
     expect(distance()).toBeLessThanOrEqual(before)
-    expect(az('SBL')).toBe(145)
+    expect(az('SBL')).toBe(135)
   })
 
   it('zmiana zrobiona w innym systemie wygrywa ze starszą', () => {

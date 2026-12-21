@@ -24,7 +24,7 @@ const MAX_VARIANTS = 40
 
 const INSTRUCTIONS = `Atmos Planer: planowanie głośników Dolby Atmos w pokoju użytkownika. Liczy prawdziwy silnik planera, więc nie odtwarzaj obliczeń samodzielnie i nie zgaduj ocen.
 Kolejność: atmos_project (pokój, miejsca, stan) → atmos_compare (układy) → atmos_try (wiele wariantów naraz) → atmos_draw (pokaż) → atmos_save (oddaj wynik).
-Cel: dobry odsłuch dla wszystkich osób na planie. Główne miejsce to punkt odniesienia dla geometrii głośników, a nie ważniejszy słuchacz.
+Cel: dobry odsłuch dla wszystkich osób na planie. Punkty miejsc to głowy (uszy), nie środki siedzisk. Główne miejsce to punkt odniesienia dla geometrii głośników, a nie ważniejszy słuchacz.
 Przed pierwszym użyciem poleceń przeczytaj atmos_help. Nie zmieniaj ścian, telewizora ani miejsc osób, jeśli użytkownik o to nie prosił.
 idealAngle to kąt wzorcowy planera. range obejmuje już dopuszczalne odstępstwa; granic nie rozszerzamy. Wyłączenie angleSnap dotyczy tylko przyciągania myszą, nie granic.
 Sufitowe: anglePlane=side i range dotyczą tylko rzutu bocznego. Osobno sprawdzaj lateralAlignment.deviationM względem linii L/R; toleranceM=null oznacza brak liczbowej tolerancji Dolby. Poprawny kąt nie dowodzi poprawnego rozstawu. speakers.alignTop ustawia przecięcie obu wzorców; sprawdź, czy mieści się w pokoju.

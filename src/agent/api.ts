@@ -127,7 +127,7 @@ const systemOut = (layout: Layout) => {
   return {
     category: c.category,
     coverage: Object.fromEntries(AREAS.map((id) => [id, c.areas[id]])),
-    speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
+    speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), reachableGapDeg: r(c.reachableGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
   }
 }
 const qualityOut = (q: Quality) => ({
@@ -570,7 +570,7 @@ export function createApi(env: Env) {
     }
     return { pxPerM: r(pxPerM(S())!, 4) }
   }), 'Zmiana skali przywraca zalecane ustawienie głośników (odległości w metrach się zmieniły).')
-  def('tv.set', "(tv, listener, {axis?})", 'Środek telewizora i główne miejsce odsłuchu; oś układu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu).', change((tv: unknown, listener: unknown, o?: { axis?: unknown }) => {
+  def('tv.set', "(tv, listener, {axis?})", 'Środek telewizora i główne miejsce odsłuchu, czyli środek głowy widza; oś układu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu).', change((tv: unknown, listener: unknown, o?: { axis?: unknown }) => {
     const axis = o?.axis ?? 'room'
     if (axis !== 'room' && axis !== 'tv') return fail("tv.set: axis to 'room' (domyślnie, oś w pionie albo poziomie rzutu) albo 'tv' (dokładnie na telewizor).")
     const [a, b] = [toPx(tv, 'punkt telewizora'), toPx(listener, 'punkt słuchacza')]
@@ -710,7 +710,7 @@ export function createApi(env: Env) {
     else S().selectLayout(layout.id)
     showDesign()
     return speakersOut()
-  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu (nieruszone biorą wzorzec nowego układu, np. Ls 115° w 5.1 → 100° w 7.1; przesunięte poza nowy zakres stają na jego granicy), ' +
+  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu (nieruszone biorą wzorzec nowego układu, np. Ls 115° w 5.1 → 90° w 7.1; przesunięte poza nowy zakres stają na jego granicy), ' +
     'te z wcześniej wybranego układu wracają tam, gdzie stały, a pozycję zalecaną dostają tylko nowe. Pamięć o nieobecnych głośnikach nie zapisuje się w pliku i znika po speakers.reset oraz po wyborze bez keep.')
   def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')
