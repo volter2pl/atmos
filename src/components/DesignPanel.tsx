@@ -10,7 +10,7 @@ import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { roomAxis } from '../acoustics/geometry'
 import { designWarnings, type Warning } from '../analysis'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
-import { coverageOf, hasCenter } from '../acoustics/coverage'
+import { bySize, hasCenter } from '../acoustics/coverage'
 import { CoverageSection, CoverageStrip } from './Coverage'
 import { Seats } from './Seats'
 import { Section } from './Section'
@@ -23,7 +23,7 @@ const num = (v: number, d = 2) =>
 // ---------------------------------------------------------------- lewy panel: ustawienia
 
 /** Od najmniejszego systemu, żeby kolejne kafelki pokazywały, co się zyskuje. */
-const TILES = [...LAYOUTS].sort((a, b) => coverageOf(a).speakers - coverageOf(b).speakers)
+const TILES = [...LAYOUTS].sort(bySize)
 
 export function DesignConfig() {
   const p = useProject()

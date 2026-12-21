@@ -7,7 +7,7 @@
  *  - 5.1.4 hybrydowy, sufitowe z przodu i Atmos Enabled z tyłu: 5_1_4_hybrid_overhead_dolby_atmos_enabled_speaker_setup.pdf
  *
  * Nowy układ = nowy wpis na końcu LAYOUTS; reszta aplikacji nie wymaga zmian. Kolejność widzą agenci (layouts, compare),
- * a interfejs układa systemy od najmniejszego.
+ * a interfejs układa systemy od najmniejszego (bySize w coverage.ts).
  */
 export interface AngleRange {
   min: number

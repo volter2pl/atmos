@@ -1,4 +1,4 @@
-import type { Layout } from './layouts'
+import type { Layout, SpeakerDef } from './layouts'
 
 /**
  * Co daje sam system, niezależnie od ustawienia i miejsca: skąd naprawdę może dobiegać dźwięk.
@@ -36,6 +36,15 @@ export const GAP_DEG = 80
 export const FULL_TOPS = 4
 
 export const hasCenter = (layout: Layout) => layout.speakers.some((s) => s.kind === 'bed' && s.side === 0)
+
+/**
+ * Kolejność systemów w interfejsie, od najmniejszego: głośniki na wysokości uszu, potem głośniki górne, a przy tej samej
+ * liczbie najpierw te, które mają mniej prawdziwych głośników w suficie. Nie zależy od kolejności dodawania do LAYOUTS.
+ */
+export function bySize(a: Layout, b: Layout): number {
+  const count = (l: Layout, ...kinds: SpeakerDef['kind'][]) => l.speakers.filter((s) => kinds.includes(s.kind)).length
+  return count(a, 'bed') - count(b, 'bed') || count(a, 'top', 'reflected') - count(b, 'top', 'reflected') || count(a, 'top') - count(b, 'top')
+}
 
 const speakersText = (n: number) => `${n} ${n === 1 ? 'głośnik' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'głośniki' : 'głośników'}`
 
