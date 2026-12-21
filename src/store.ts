@@ -5,9 +5,9 @@ import {
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
-import { rotateHeading, toSources, type Source } from './acoustics/model'
-import { fitToWalls, isBlocked, toSegments, type Segment, type Wall } from './acoustics/walls'
-import { createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
+import { headingError, rotateHeading, toSources, type Source } from './acoustics/model'
+import { fitToWalls, isBlocked, moveWallSegment, toSegments, type Segment, type Wall } from './acoustics/walls'
+import { carryMeasures, createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
 import { BLANK_SCALE, blankPlan } from './blankPlan'
 import type { ImportedPlan } from './planImport'
 
@@ -103,6 +103,8 @@ interface Actions {
   setRuler: (ruler: Project['ruler'], cm?: number | null) => void
   /** axis 'room' (domyślnie): oś w pionie albo poziomie rzutu; 'tv': dokładnie na telewizor */
   setView: (tv: Point, listener: Point, axis?: 'room' | 'tv') => void
+  /** Poprawia telewizor lub miejsce w kroku telewizora: oś idąca równo z rzutem przestawia się za telewizorem, głośniki zostają jak były */
+  moveView: (next: { tv?: Point; listener?: Point }) => void
   moveListener: (listener: Point) => void
   /** Obraca zestaw o kroki × 45°; withTv: telewizor obraca się razem z nim wokół miejsca odsłuchu, więc oceny dialogów się nie zmieniają */
   rotateSystem: (steps: number, withTv: boolean) => void
@@ -117,6 +119,8 @@ interface Actions {
   undoWallPoint: () => void
   finishWall: () => void
   removeWall: (id: number) => void
+  /** Przesuwa odcinek ściany prostopadle o offset [px]; base = stan sprzed przeciągania */
+  moveWall: (id: number, index: number, offset: number, base?: Pick<Project, 'walls' | 'measures'>) => void
   fitSpeakers: () => void
   addMeasure: (a: Anchor, b: Anchor) => void
   removeMeasure: (id: number) => void
@@ -199,6 +203,14 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const next = { ...getState(), tv, listener, rotation: 0, heading }
     setState({ tv, listener, rotation: 0, heading: next.heading, ...withDefaults(next) })
   },
+  moveView: (next) => {
+    const s = getState()
+    if (!s.tv || !s.listener) return
+    const [tv, listener] = [next.tv ?? s.tv, next.listener ?? s.listener]
+    // Oś ustawioną świadomie inaczej (dokładnie na telewizor) zostawiamy.
+    const follows = headingError(s.heading, roomAxis(s.tv, s.listener)) < 0.5
+    setState({ tv, listener, ...(follows ? { heading: roomAxis(tv, listener) } : {}) })
+  },
   // Głośniki są w układzie słuchacza, więc jadą z nim same; telewizor tylko na życzenie.
   moveListener: (listener) => {
     const { tv, listener: prev, tvFollows } = getState()
@@ -247,6 +259,10 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
   removeWall: (id) => setState((s) => ({
     walls: s.walls.filter((w) => w.id !== id), hoverWall: null, activeWall: s.activeWall === id ? null : s.activeWall,
   })),
+  moveWall: (id, index, offset, base = getState()) => {
+    const walls = moveWallSegment(base.walls, id, index, offset)
+    setState({ walls, measures: carryMeasures(base.measures, base.walls, walls) })
+  },
   fitSpeakers: () => setState((s) => ({ placements: fitted(s) })),
   addMeasure: (a, b) => {
     const s = getState()

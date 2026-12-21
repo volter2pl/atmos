@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { defaultPlacements, heightAboveEars, placementToLocal } from './geometry'
 import { LAYOUTS } from './layouts'
 import { computeGrid } from './model'
-import { CLEARANCE, fitToWalls, isBlocked, pointToward, snapToSheet, toSegments, wallDistances, type Segment, type Wall } from './walls'
+import {
+  alignCorner, CLEARANCE, closedRooms, fitToWalls, insidePolygon, isBlocked, moveWallSegment, pointToward, polygonArea, polygonLabelPoint, toSegments, wallDistances, type Segment, type Wall,
+} from './walls'
 
 const seg = (f1: number, r1: number, f2: number, r2: number): Segment => ({ a: { fwd: f1, right: r1 }, b: { fwd: f2, right: r2 } })
 // Pokój: przód 3,2 m, boki 2 i 3 m, tył 1,2 m
@@ -74,11 +76,35 @@ describe('rysowanie ścian', () => {
     expect(pointToward({ x: 100, y: 100 }, { x: 103, y: 104 }, 50)).toEqual({ x: 130, y: 140 })
     expect(pointToward({ x: 1, y: 1 }, { x: 1, y: 1 }, 50)).toBeNull()
   })
-  it('na pustym arkuszu wyrównuje do narożników i zaokrągla długość', () => {
+  it('wyrównuje do innych narożników, a na pustym arkuszu zaokrągla długość', () => {
     const corners = [{ x: 100, y: 100 }, { x: 523, y: 100 }]
     // Długość liczona od poprzedniego narożnika, a nie od kratki.
-    expect(snapToSheet({ x: 523, y: 412 }, corners[1], corners, 10, 5)).toEqual({ x: 523, y: 410 })
-    // Trzeci narożnik staje równo z pierwszym, więc pokój da się zamknąć prostą ścianą.
-    expect(snapToSheet({ x: 107, y: 410 }, { x: 523, y: 410 }, corners, 10, 5)).toEqual({ x: 100, y: 410 })
+    expect(alignCorner({ x: 523, y: 412 }, corners[1], corners, 10, 5)).toEqual({ point: { x: 523, y: 410 }, guides: [] })
+    expect(alignCorner({ x: 523, y: 412 }, corners[1], corners, 10, null).point).toEqual({ x: 523, y: 412 })
+    // Czwarty narożnik staje równo z pierwszym, więc pokój da się zamknąć prostą ścianą.
+    expect(alignCorner({ x: 107, y: 410 }, { x: 523, y: 410 }, corners, 10, null)).toEqual({ point: { x: 100, y: 410 }, guides: [corners[0]] })
+  })
+  it('przesunięta ściana zachowuje kierunek sąsiednich, także skośnych i z innych linii', () => {
+    // Trapez: lewy bok skośny (45°), prawy bok to osobna linia.
+    const walls: Wall[] = [
+      { id: 1, points: [{ x: 0, y: 100 }, { x: 100, y: 0 }, { x: 300, y: 0 }] },
+      { id: 2, points: [{ x: 300, y: 0 }, { x: 300, y: 100 }, { x: 0, y: 100 }] },
+    ]
+    const [a, b] = moveWallSegment(walls, 1, 1, 20)
+    expect(a.points[1].x).toBeCloseTo(80)
+    expect(a.points[1].y).toBeCloseTo(20)
+    expect(a.points[2]).toEqual({ x: 300, y: 20 })
+    expect(b.points).toEqual([{ x: 300, y: 20 }, { x: 300, y: 100 }, { x: 0, y: 100 }])
+  })
+  it('liczy pole pokoju z kilku linii i podpisuje go wewnątrz', () => {
+    const L: Wall[] = [
+      { id: 1, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 20 }, { x: 20, y: 20 }] },
+      { id: 2, points: [{ x: 0, y: 0 }, { x: 0, y: 100 }, { x: 20, y: 100 }, { x: 20, y: 20 }] },
+    ]
+    const [room] = closedRooms(L)
+    expect(polygonArea(room)).toBe(3600)
+    expect(insidePolygon(polygonLabelPoint(room), room)).toBe(true)
+    expect(insidePolygon({ x: 60, y: 60 }, room)).toBe(false)
+    expect(closedRooms([L[0]])).toEqual([])
   })
 })

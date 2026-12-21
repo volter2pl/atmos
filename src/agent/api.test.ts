@@ -15,8 +15,8 @@ const COMMANDS = [
   'help', 'status', 'state', 'convert', 'distance', 'undo', 'redo',
   'project.open', 'project.save', 'project.export', 'project.revert', 'project.close',
   'plan.load', 'plan.blank', 'plan.info', 'plan.save',
-  'room.set', 'scale.set', 'tv.set', 'tv.size', 'listener.move',
-  'walls.list', 'walls.add', 'walls.remove', 'walls.clear', 'walls.distances',
+  'room.set', 'scale.set', 'tv.set', 'tv.move', 'tv.size', 'listener.move',
+  'walls.list', 'walls.add', 'walls.remove', 'walls.move', 'walls.clear', 'walls.distances',
   'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
   'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit',
   'options.get', 'options.set',
@@ -295,5 +295,37 @@ describe('kontrakt API agentów', () => {
     atmos.undo()
     expect(atmos.state().tv.at).toEqual(tv)
     expect(() => atmos.layout.rotate(1, { tv: 'tak' })).toThrow(AtmosError)
+  })
+
+  it('przesuwa ścianę prostopadle, podaje powierzchnię i zabiera miarki', () => {
+    expect(atmos.state().room.area).toBe(20)
+    atmos.layout.select('5.1.4')
+    atmos.measures.add('R', { wall: { x: 5, y: 2 } })
+    const before = atmos.measures.list()[0].length
+    // Prawa ściana (odcinek 1) o metr w prawo; y punktu nie ma znaczenia.
+    const res = atmos.walls.move(1, 1, { x: 6, y: 1.3 })
+    expect(res.area).toBe(24)
+    expect(res.wall.points.map((q: { x: number; y: number }) => [q.x, q.y])).toEqual([[0, 0], [6, 0], [6, 4], [0, 4], [0, 0]])
+    expect(atmos.measures.list()[0].length).toBeCloseTo(before + 1, 3)
+    // Odcinek 0 dotyka początku i końca zamkniętej linii: pokój zostaje zamknięty.
+    expect(atmos.walls.move(1, 0, { x: 1, y: -1 }).area).toBe(30)
+    atmos.undo()
+    atmos.undo()
+    expect(atmos.state().room.area).toBe(20)
+    expect(() => atmos.walls.move(1, 4, { x: 0, y: 0 })).toThrow(AtmosError)
+    atmos.walls.clear()
+    expect(atmos.state().room.area).toBe(null)
+  })
+
+  it('przesuwa telewizor; oś zmienia się dopiero na innej ścianie', () => {
+    atmos.layout.select('5.1.4')
+    const angles = () => atmos.speakers.list().map((s: { angle: number }) => s.angle)
+    const before = angles()
+    expect(atmos.tv.move({ x: 3, y: 0.1 })).toMatchObject({ tv: { at: { x: 3, y: 0.1 } }, heading: { deg: 270 } })
+    expect(atmos.tv.move({ x: 4.9, y: 3 }).heading.deg).toBe(0)
+    expect(angles()).toEqual(before)
+    atmos.layout.alignToTv()
+    const { deg } = atmos.state().heading
+    expect(atmos.tv.move({ x: 4.9, y: 2 }).heading.deg).toBe(deg)
   })
 })

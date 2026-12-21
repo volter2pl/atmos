@@ -213,6 +213,7 @@ li[data-state='current'] .step-dot { background: #fff; border-color: #fff; color
 .receiver .dim { font-size: 11px; }
 
 .facts { margin: 0; border-top: 1px solid var(--line); }
+.room-area { margin: -10px 0 20px; border-top: 0; }
 .fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .fact dt { color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
 .fact dd { margin: 0; font-weight: 600; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

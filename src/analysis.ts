@@ -3,7 +3,7 @@ import { getLayout, type Layout } from './acoustics/layouts'
 import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
 import { ENABLED } from './acoustics/reflection'
 import { personName, suggestion } from './acoustics/seats'
-import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment, type WallDistance } from './acoustics/walls'
+import { closedRooms, EBU_LISTENER_WALL, EBU_SPEAKER_WALL, insidePolygon, isBlocked, polygonArea, wallDistances, type Segment, type WallDistance } from './acoustics/walls'
 import { pxPerM, sourcesOf, systemHeading, tvLocal, visibleFrom, wallSegments, type Project } from './store'
 
 /**
@@ -45,6 +45,15 @@ export function seatResults(p: Project, layout: Layout, sources: Source[], segme
 export function tvWallDistances(p: Project): WallDistance[] {
   const tv = tvLocal(p)
   return tv ? wallDistances(tv, wallSegments(p)) : []
+}
+
+/** Powierzchnia zamkniętego pokoju [m²]: tego z miejscem odsłuchu, a zanim je wskazano – największego. Null, gdy ściany się nie zamykają. */
+export function roomArea(p: Project): number | null {
+  const scale = pxPerM(p)
+  if (!scale) return null
+  const areas = closedRooms(p.walls).filter((r) => !p.listener || insidePolygon(p.listener, r)).map((r) => polygonArea(r) / scale ** 2)
+  if (!areas.length) return null
+  return p.listener ? Math.min(...areas) : Math.max(...areas)
 }
 
 /** Uwagi do ustawienia. Kody są częścią kontraktu API agentów: nie zmieniaj istniejących. */

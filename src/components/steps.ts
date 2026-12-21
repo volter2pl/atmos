@@ -18,11 +18,11 @@ export const STEP_INFO: Record<Step, StepInfo> = {
   },
   walls: {
     id: 'walls', label: 'Pokój', title: 'Pokój',
-    lead: 'Klikaj kolejne narożniki ścian wokół miejsca odsłuchu. Zamiast drugiego kliknięcia możesz wskazać myszą kierunek, wpisać długość w centymetrach i nacisnąć Enter.',
+    lead: 'Klikaj kolejne narożniki ścian wokół miejsca odsłuchu. Zamiast drugiego kliknięcia możesz wskazać myszą kierunek, wpisać długość w centymetrach i nacisnąć Enter. Gotową ścianę możesz przeciągnąć.',
   },
   tv: {
     id: 'tv', label: 'Telewizor', title: 'Telewizor i miejsce',
-    lead: 'Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oś zestawu ułoży się równolegle do ścian, nawet gdy kanapa nie stoi na wprost ekranu.',
+    lead: 'Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oś zestawu ułoży się równolegle do ścian, nawet gdy kanapa nie stoi na wprost ekranu. Oba punkty możesz potem przeciągnąć.',
   },
   design: {
     id: 'design', label: 'Głośniki', title: 'Głośniki',

@@ -28,8 +28,8 @@ Obsługiwane układy: **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1
 
 1. Wczytaj rzut (albo wyeksportowany projekt). Bez rzutu kliknij „Zacznij bez rzutu” i przejdź od razu do punktu 3.
 2. Zaznacz na rzucie znany wymiar i wpisz jego długość.
-3. Narysuj ściany i podaj wysokość pokoju. Ścianę kończysz kliknięciem albo wskazujesz myszą kierunek, wpisujesz długość w centymetrach i naciskasz Enter.
-4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz.
+3. Narysuj ściany i podaj wysokość pokoju. Ścianę kończysz kliknięciem albo wskazujesz myszą kierunek, wpisujesz długość w centymetrach i naciskasz Enter. Gotową ścianę możesz przeciągnąć, a zamknięty pokój pokazuje swoją powierzchnię.
+4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oba możesz potem przeciągnąć.
 5. Wybierz układ i dopasuj głośniki do swojego pokoju.
 6. Dodaj osoby, które oglądają z Tobą, i przeciągnij je na ich miejsca.
 

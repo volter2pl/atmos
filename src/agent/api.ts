@@ -3,8 +3,8 @@ import { getLayout, LAYOUTS, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
-import { isBlocked, wallDistances, wallLength } from '../acoustics/walls'
-import { analyzeDesign, tvWallDistances, type Warning } from '../analysis'
+import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
+import { analyzeDesign, roomArea, tvWallDistances, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
 import { lengthM, resolveMeasure, type Anchor, type WallLine } from '../measures'
 import type { ImportedPlan } from '../planImport'
@@ -22,7 +22,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.1.0'
+export const API_VERSION = '2.2.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -271,6 +271,7 @@ function state() {
   const p = S()
   const scale = pxPerM(p)
   const pts = p.walls.flatMap((w) => w.points)
+  const area = roomArea(p)
   return {
     apiVersion: API_VERSION,
     fileName: p.fileName,
@@ -279,7 +280,7 @@ function state() {
       widthPx: p.plan.width, heightPx: p.plan.height, blank: Boolean(p.plan.blank),
       ...(scale ? { widthM: r(p.plan.width / scale), heightM: r(p.plan.height / scale) } : {}),
     } : null,
-    room: { ceiling: p.ceiling, ear: p.ear, heightAboveEars: r(heightAboveEars(p.ceiling, p.ear)) },
+    room: { ceiling: p.ceiling, ear: p.ear, heightAboveEars: r(heightAboveEars(p.ceiling, p.ear)), area: area === null ? null : r(area, 2) },
     scale: p.ruler && p.rulerCm ? { a: { px: r(p.ruler.a.x, 1), py: r(p.ruler.a.y, 1) }, b: { px: r(p.ruler.b.x, 1), py: r(p.ruler.b.y, 1) }, cm: p.rulerCm, pxPerM: scale && r(scale, 4) } : null,
     tv: p.tv ? {
       at: out(p.tv), inches: p.tvInches, distance: p.listener && scale ? r(Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale) : null,
@@ -516,6 +517,11 @@ export function createApi(env: Env) {
     'obrazu planu, więc zestaw stoi symetrycznie względem ścian, także gdy telewizor nie wisi na wprost kanapy (ściany pokoju muszą być na rzucie pionowe i poziome). Telewizor i miejsce zostają dokładnie tam, gdzie je podano; ' +
     "kąt między głosem z C a ekranem ocenia część dialog, a odchyłkę osi od telewizora uwaga off-tv (heading.toTvDeg w state()). {axis: 'tv'} kieruje układ dokładnie na telewizor (jak layout.alignToTv). " +
     `Zeruje obrót układu i przywraca zalecane ustawienie głośników. ${POINT_HELP} Uwaga: {fwd,right} liczy się od starego miejsca odsłuchu.`)
+  def('tv.move', '(punkt)', 'Przesuwa telewizor bez zmiany miejsca i ustawienia głośników względem miejsca.', change((v: unknown) => {
+    needListener(S())
+    S().moveView({ tv: toPx(v, 'punkt telewizora') })
+    return { tv: state().tv, heading: state().heading }
+  }), `Jak przeciąganie telewizora w kroku tv. Oś idąca równo z rzutem przestawia się, gdy telewizor trafi na inną ścianę; wtedy głośniki obracają się razem z nią. ${POINT_HELP}`)
   def('tv.size', '(cale)', 'Przekątna telewizora (20–200″); tylko do rysowania ekranu.', change((inches: number) => {
     S().patch({ tvInches: range(inches, 20, 200, 'cale') })
     return { inches: S().tvInches }
@@ -541,6 +547,14 @@ export function createApi(env: Env) {
     S().removeWall(id)
     return state().walls
   }))
+  def('walls.move', '(id, odcinek, punkt)', 'Przesuwa odcinek ściany prostopadle do niego, tak żeby przechodził przez punkt; sąsiednie ściany się dopasowują.', change((id: number, index: number, v: unknown) => {
+    const wall = S().walls.find((w) => w.id === id) ?? fail(`Nie ma ściany ${id}.`)
+    const [a, b] = [wall.points[index], wall.points[index + 1]]
+    if (!Number.isInteger(index) || !a || !b) return fail(`walls.move: odcinek to liczba 0–${wall.points.length - 2}.`)
+    const [to, n] = [toPx(v, 'punkt na nowej linii ściany'), wallNormal(a, b)]
+    S().moveWall(id, index, (to.x - a.x) * n.x + (to.y - a.y) * n.y)
+    return { wall: state().walls.find((w) => w.id === id), area: state().room.area }
+  }), `Odcinek n łączy points[n] i points[n+1] z walls.list() (od 0). Powierzchnia pokoju: state().room.area [m²], null, gdy ściany się nie zamykają. Głośniki zostają na miejscu; dosuwa je speakers.fit(). ${POINT_HELP}`)
   def('walls.clear', '()', 'Usuwa wszystkie ściany.', change(() => { S().patch({ walls: [], activeWall: null, hoverWall: null }); return [] }))
   def('walls.distances', '(punkt)', 'Odległości prostopadłe od punktu do najbliższej ściany i najbliższej w innym kierunku.', (v: unknown) => {
     const p = S()

@@ -160,18 +160,122 @@ export function pointToward(from: Point, to: Point, distance: number): Point | n
 }
 
 /**
- * Rysowanie na pustym arkuszu, gdzie nie ma rzutu do obrysowania: narożnik wyrównuje się do innych narożników
- * (w pionie i w poziomie), a poza ich zasięgiem długość ściany zaokrągla się do `step` [px].
+ * Wyrównanie narożnika przy rysowaniu: w pionie i w poziomie chwyta linie innych narożników, więc prostokąt da się
+ * zamknąć prostą ścianą. `guides` to narożniki, do których punkt się wyrównał. Z `step` [px] (pusty arkusz, gdzie nie ma
+ * rzutu do obrysowania) długość poza zasięgiem narożników zaokrągla się do wielokrotności kroku.
  */
-export function snapToSheet(q: Point, from: Point | undefined, corners: Point[], tolerance: number, step: number): Point {
+export function alignCorner(q: Point, from: Point | undefined, corners: Point[], tolerance: number, step: number | null): { point: Point; guides: Point[] } {
+  const guides: Point[] = []
   const axis = (k: 'x' | 'y') => {
     if (from && q[k] === from[k]) return q[k]
-    const near = corners.map((c) => c[k]).sort((a, b) => Math.abs(a - q[k]) - Math.abs(b - q[k]))[0]
-    if (near !== undefined && Math.abs(near - q[k]) <= tolerance) return near
+    const near = corners.reduce<Point | null>((m, c) => (!m || Math.abs(c[k] - q[k]) < Math.abs(m[k] - q[k]) ? c : m), null)
+    if (near && Math.abs(near[k] - q[k]) <= tolerance) {
+      if (near !== from) guides.push(near)
+      return near[k]
+    }
     const base = from?.[k] ?? 0
-    return base + Math.round((q[k] - base) / step) * step
+    return step ? base + Math.round((q[k] - base) / step) * step : q[k]
   }
-  return { x: axis('x'), y: axis('y') }
+  return { point: { x: axis('x'), y: axis('y') }, guides }
+}
+
+const samePoint = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01
+const isClosed = (pts: Point[]) => pts.length > 3 && samePoint(pts[0], pts[pts.length - 1])
+
+/** Normalna odcinka: w prawo od kierunku a → b na ekranie (oś y w dół). */
+export function wallNormal(a: Point, b: Point): Point {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }
+}
+
+/**
+ * Przesuwa odcinek ściany (points[index] – points[index + 1]) prostopadle do niego o `offset` [px] wzdłuż wallNormal.
+ * Sąsiednie ściany wydłużają się albo skracają i zachowują kierunek; dotyczy to też innych linii zaczepionych w tych narożnikach.
+ */
+export function moveWallSegment(walls: Wall[], id: number, index: number, offset: number): Wall[] {
+  const wall = walls.find((w) => w.id === id)
+  const [a, b] = [wall?.points[index], wall?.points[index + 1]]
+  if (!wall || !a || !b) return walls
+  const n = wallNormal(a, b)
+  const last = wall.points.length - 1
+  const closed = isClosed(wall.points)
+  /** Nachylenie ściany other–p do normalnej; bliskie 0 = ściana równoległa do przesuwanej */
+  const slope = (p: Point, other: Point) => {
+    const l = Math.hypot(p.x - other.x, p.y - other.y)
+    return l < 1e-9 ? 0 : ((p.x - other.x) * n.x + (p.y - other.y) * n.y) / l
+  }
+  // Końce innych linii w narożnikach tego odcinka, z ich sąsiednim punktem.
+  const ends = walls.filter((w) => w.id !== id && w.points.length > 1).flatMap((w) => [
+    { id: w.id, at: 0, p: w.points[0], next: w.points[1] },
+    { id: w.id, at: w.points.length - 1, p: w.points[w.points.length - 1], next: w.points[w.points.length - 2] },
+  ]).filter((e) => Math.abs(slope(e.p, e.next)) > 0.2)
+  const slide = (p: Point, own: Point | undefined): Point => {
+    const other = own ?? ends.find((e) => samePoint(e.p, p))?.next
+    const k = other ? slope(p, other) : 0
+    if (!other || Math.abs(k) <= 0.2) return { x: p.x + n.x * offset, y: p.y + n.y * offset }
+    const t = offset / k / Math.hypot(p.x - other.x, p.y - other.y)
+    return { x: p.x + (p.x - other.x) * t, y: p.y + (p.y - other.y) * t }
+  }
+  const a2 = slide(a, index > 0 ? wall.points[index - 1] : closed ? wall.points[last - 1] : undefined)
+  const b2 = slide(b, index + 1 < last ? wall.points[index + 2] : closed ? wall.points[1] : undefined)
+  const moved = (w: Wall, set: [number, Point][]) => ({ ...w, points: w.points.map((q, i) => set.find(([k]) => k === i)?.[1] ?? q) })
+  return walls.map((w) => {
+    if (w.id === id) {
+      return moved(w, [[index, a2], [index + 1, b2], ...(closed && index === 0 ? [[last, a2] as [number, Point]] : []), ...(closed && index + 1 === last ? [[0, b2] as [number, Point]] : [])])
+    }
+    const set = ends.filter((e) => e.id === w.id).flatMap((e): [number, Point][] => (samePoint(e.p, a) ? [[e.at, a2]] : samePoint(e.p, b) ? [[e.at, b2]] : []))
+    return set.length ? moved(w, set) : w
+  })
+}
+
+/** Zamknięte pokoje jako wielokąty; pokój może składać się z kilku linii stykających się końcami. */
+export function closedRooms(walls: Wall[]): Point[][] {
+  const rooms: Point[][] = []
+  const open: Point[][] = []
+  for (const w of walls) {
+    if (isClosed(w.points)) rooms.push(w.points.slice(0, -1))
+    else if (w.points.length > 1) open.push([...w.points])
+  }
+  while (open.length) {
+    const chain = open.pop()!
+    while (!isClosed(chain)) {
+      const end = chain[chain.length - 1]
+      const i = open.findIndex((o) => samePoint(o[0], end) || samePoint(o[o.length - 1], end))
+      if (i < 0) break
+      const [o] = open.splice(i, 1)
+      chain.push(...(samePoint(o[0], end) ? o : o.reverse()).slice(1))
+    }
+    if (isClosed(chain)) rooms.push(chain.slice(0, -1))
+  }
+  return rooms
+}
+
+/** Pole wielokąta [jednostki planu²]. */
+export const polygonArea = (pts: Point[]) =>
+  Math.abs(pts.reduce((sum, p, i) => { const q = pts[(i + 1) % pts.length]; return sum + p.x * q.y - q.x * p.y }, 0)) / 2
+
+/** Przecięcia wielokąta z poziomą linią, rosnąco; kolejne pary to odcinki wewnątrz. */
+const crossings = (pts: Point[], y: number) => pts.flatMap((p, i) => {
+  const q = pts[(i + 1) % pts.length]
+  return p.y > y !== q.y > y ? [p.x + ((y - p.y) / (q.y - p.y)) * (q.x - p.x)] : []
+}).sort((a, b) => a - b)
+
+export const insidePolygon = (p: Point, pts: Point[]) => crossings(pts, p.y).filter((x) => x > p.x).length % 2 === 1
+
+/** Miejsce na podpis: środek najszerszego przekroju, więc leży wewnątrz także w pokoju w kształcie L. */
+export function polygonLabelPoint(pts: Point[]): Point {
+  const ys = pts.map((p) => p.y)
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)]
+  let best = { x: pts[0].x, y: pts[0].y, width: 0 }
+  // Od środka na zewnątrz: przy równej szerokości wygrywa przekrój najbliżej środka.
+  for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+    const y = lo + (hi - lo) * f
+    const xs = crossings(pts, y)
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      if (xs[i + 1] - xs[i] > best.width * 1.01) best = { x: (xs[i] + xs[i + 1]) / 2, y, width: xs[i + 1] - xs[i] }
+    }
+  }
+  return { x: best.x, y: best.y }
 }
 
 /** Długość linii łamanej w jednostkach planu. */
