@@ -60,7 +60,15 @@ export interface Layout {
   speakers: SpeakerDef[]
   /** Sąsiednie pary przednie, między którymi powstaje pozorne źródło (dialogi, muzyka). */
   frontPairs: [string, string][]
+  /** Tylko z playing(): układ gra jak zwykłe stereo, więc oceniamy scenę między L i R zamiast dialogów przy ekranie. */
+  stereo?: boolean
 }
+
+/** Czego słuchamy. 'film': grają wszystkie głośniki, liczy się ekran. 'stereo': tylko L, R i subwoofer, jak w trybie Stereo amplitunera. */
+export type Mode = 'film' | 'stereo'
+export const MODES: Mode[] = ['film', 'stereo']
+export const MODE_NAME: Record<Mode, string> = { film: 'Film i gry', stereo: 'Muzyka stereo' }
+const STEREO_IDS = ['L', 'R', 'SW']
 
 const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
 export const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
@@ -125,6 +133,16 @@ export const LAYOUTS: Layout[] = [
     frontPairs: [['L', 'R']],
   },
 ]
+
+/** Ta część układu, która gra w danym trybie. Oceny, mapa i podpowiedzi biorą układ i źródła stąd; film nic nie zmienia. */
+export function playing<S extends { def: SpeakerDef }>(layout: Layout, sources: S[], mode: Mode): { layout: Layout; sources: S[] } {
+  if (mode === 'film') return { layout, sources }
+  return {
+    layout: { ...layout, speakers: layout.speakers.filter((s) => plays(s.id, mode)), frontPairs: [['L', 'R']], stereo: true },
+    sources: sources.filter((s) => plays(s.def.id, mode)),
+  }
+}
+export const plays = (id: string, mode: Mode) => mode === 'film' || STEREO_IDS.includes(id)
 
 export const hasKind = (layout: Layout, kind: SpeakerDef['kind']) => layout.speakers.some((s) => s.kind === kind)
 

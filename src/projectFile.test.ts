@@ -54,6 +54,11 @@ describe('plik projektu', () => {
     expect(p.people).toEqual([{ id: 1, name: 'x'.repeat(30), at: { x: 1, y: 2 } }, { id: 2, name: '', at: { x: 5, y: 6 } }])
     expect((await edited((d) => { d.settings.people = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: '', at: { x: i, y: 0 } })) })).people).toHaveLength(12)
   })
+  it('starsze pliki bez trybu i z błędnym trybem otwierają się dla filmu', async () => {
+    expect((await edited((d) => { delete d.settings.mode })).mode).toBe('film')
+    expect((await edited((d) => { d.settings.mode = 'auto' })).mode).toBe('film')
+    expect((await edited((d) => { d.settings.mode = 'stereo' })).mode).toBe('stereo')
+  })
   it('otwiera starsze pliki bez mebli i odrzuca błędne meble', async () => {
     expect((await edited((d) => { delete d.settings.furniture })).furniture).toEqual([])
     const bad = await edited((d) => { d.settings.furniture.push({ id: 1, at: { x: 1, y: 1 }, width: 5, depth: 5 }, { id: 2, at: { x: 1, y: 1 }, width: -5, depth: 5 }, null) })

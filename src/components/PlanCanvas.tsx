@@ -7,7 +7,7 @@ import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage,
 import {
   heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapOrtho, toDeg, toRad, type Placements, type Point,
 } from '../acoustics/geometry'
-import { getLayout, type SpeakerDef, type Layout } from '../acoustics/layouts'
+import { getLayout, type SpeakerDef, type Layout, MODE_NAME, playing, plays } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
 import { ENABLED, reflectionAt } from '../acoustics/reflection'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../acoustics/walls'
 import { tvWallDistances } from '../analysis'
 import { furnitureGaps, sideLine } from '../furniture'
-import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
+import { personName, type Person, levelNames, ratingOf } from '../acoustics/seats'
 import { LEVEL_INK, paintGrid } from '../heatmap'
 import { CATEGORY_NAME, coverageOf } from '../acoustics/coverage'
 import { useLevelColors } from './useLevelColors'
@@ -225,18 +225,19 @@ export function PlanCanvas() {
 
   // --- Mapa jakości ---
   const sources = useMemo(() => sourcesOf(p), [p.layoutId, p.placements, p.ceiling, p.ear])
+  const on = useMemo(() => (layout ? playing(layout, sources, p.mode) : null), [layout, sources, p.mode])
   const segments = useMemo(() => wallSegments(p), [p.walls, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const tv = useMemo(() => tvLocal(p), [p.tv, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm])
   const grid = useMemo(
-    () => (layout && sources.length ? computeGrid(layout, sources, p.calibrated, visibleFrom(segments), tv) : null),
-    [layout, sources, p.calibrated, segments, tv],
+    () => (on?.sources.length ? computeGrid(on.layout, on.sources, p.calibrated, visibleFrom(segments), tv) : null),
+    [on, p.calibrated, segments, tv],
   )
   const colors = useLevelColors()
   const raster = useMemo(() => (grid ? paintGrid(grid, colors) : null), [grid, colors])
   const contour = useMemo(() => (grid ? validContour(grid) : []), [grid])
   const evaluate = useMemo(
-    () => (layout && sources.length ? createEvaluator(layout, sources, p.calibrated, tv) : null),
-    [layout, sources, p.calibrated, tv],
+    () => (on?.sources.length ? createEvaluator(on.layout, on.sources, p.calibrated, tv) : null),
+    [on, p.calibrated, tv],
   )
 
   let probe: Quality | null = null
@@ -401,7 +402,7 @@ export function PlanCanvas() {
                   const [a, b] = [0, Math.max(1, tv?.fwd ?? 3)].map((fwd) => localToPlan({ fwd, right }, p.listener!, heading, scale))
                   return <Line key={right} points={[a.x, a.y, b.x, b.y]} stroke={ACCENT} strokeWidth={1.2 * u} dash={[4 * u, 4 * u]} listening={false} />
                 })}
-                {sources.filter((s) => s.image).map((s) => {
+                {sources.filter((s) => s.image && plays(s.def.id, p.mode)).map((s) => {
                   // Punkt odbicia od sufitu dla głównego miejsca: tu sufit musi odbijać dźwięk (Dolby).
                   const a = localToPlan(s.pos, p.listener!, heading, scale)
                   const c = localToPlan(reflectionAt(s.pos, s.image!).ceilingPoint, p.listener!, heading, scale)
@@ -415,7 +416,7 @@ export function PlanCanvas() {
                     </KGroup>
                   )
                 })}
-                {sources.filter((s) => s.def.kind === 'bed').map((s) => {
+                {sources.filter((s) => s.def.kind === 'bed' && plays(s.def.id, p.mode)).map((s) => {
                   const q = localToPlan(s.pos, p.listener!, heading, scale)
                   return <Line key={s.def.id} points={[p.listener!.x, p.listener!.y, q.x, q.y]} stroke={INK} opacity={0.45} strokeWidth={u} dash={[5 * u, 4 * u]} listening={false} />
                 })}
@@ -441,7 +442,7 @@ export function PlanCanvas() {
                   const fixed = def.kind === 'reflected' && p.enabledIntegrated
                   return (
                     <SpeakerMark
-                      key={s.def.id} def={s.def} at={pos} u={u} rot={rot} active={active === s.def.id} locked={measuring} fixed={fixed} blocked={isBlocked(s.pos, segments)}
+                      key={s.def.id} def={s.def} at={pos} u={u} rot={rot} active={active === s.def.id} locked={measuring} fixed={fixed} silent={!plays(def.id, p.mode)} blocked={isBlocked(s.pos, segments)}
                       toCenter={Math.atan2(p.listener!.y - pos.y, p.listener!.x - pos.x)}
                       onHover={(on) => { if (!dragging) setActive(on ? s.def.id : null) }}
                       onDrag={(on) => { setDragging(on); setActive(on ? s.def.id : null) }}
@@ -502,7 +503,7 @@ export function PlanCanvas() {
         </Stage>
       )}
       {probe && cursor && <Probe q={probe} {...toScreen(cursor)} w={width} h={height} />}
-      {design && <Legend layout={layout} />}
+      {design && <Legend layout={playing(layout, [], p.mode).layout} />}
       <div className="zoom">
         <ActionIcon.Group>
           <Tooltip label="Obróć widok planu w lewo. Zestaw i oceny się nie zmieniają.">
@@ -722,15 +723,15 @@ function PersonMark({ person, level, u, rot, locked, onMove, onActive }: {
   )
 }
 
-function SpeakerMark({ def, at, u, rot, active, locked, fixed = false, blocked, toCenter, onHover, onDrag, onMove }: {
-  def: SpeakerDef; at: Point; u: number; rot: number; active: boolean; locked: boolean; fixed?: boolean; blocked: boolean; toCenter: number
+function SpeakerMark({ def, at, u, rot, active, locked, fixed = false, silent, blocked, toCenter, onHover, onDrag, onMove }: {
+  def: SpeakerDef; at: Point; u: number; rot: number; active: boolean; locked: boolean; fixed?: boolean; silent: boolean; blocked: boolean; toCenter: number
   onHover: (on: boolean) => void; onDrag: (on: boolean) => void; onMove: (p: Point) => Point
 }) {
   const size = 30 * u
   const stroke = blocked ? BLOCKED : active ? TOOL : INK
   return (
     <KGroup
-      name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked && !fixed} listening={!fixed}
+      name={`spk-${def.id}`} x={at.x} y={at.y} draggable={!locked && !fixed} listening={!fixed} opacity={silent && !active ? 0.3 : 1}
       onMouseEnter={(e) => { if (locked) return; setCursorStyle(e, 'move'); onHover(true) }}
       onMouseLeave={(e) => { setCursorStyle(e, ''); onHover(false) }}
       onDragStart={() => onDrag(true)} onDragEnd={() => onDrag(false)}
@@ -771,8 +772,8 @@ const setCursorStyle = (e: Konva.KonvaEventObject<MouseEvent>, c: string) => {
 function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number; h: number }) {
   return (
     <Paper className="tip" shadow="md" withBorder style={{ left: x + 270 > w ? x - 266 : x + 16, top: Math.min(y + 16, h - 160) }}>
-      <Text size="sm" fw={700}>{LEVEL_NAME[q.level]}</Text>
-      <Text size="xs" c="dimmed" mb={4}>{q.margin > 0 ? 'W obszarze najdokładniejszego obrazu' : 'Poza obszarem najdokładniejszego obrazu'}</Text>
+      <Text size="sm" fw={700}>{ratingOf(q)}</Text>
+      <Text size="xs" c="dimmed" mb={4}>{q.margin > 0 ? 'W obszarze' : 'Poza obszarem'} {q.parts.stage ? 'najdokładniejszej sceny' : 'najdokładniejszego obrazu dźwięku'}</Text>
       <PartRows q={q} />
     </Paper>
   )
@@ -782,17 +783,18 @@ function Legend({ layout }: { layout: Layout }) {
   const colors = useLevelColors()
   return <Paper className="legend" withBorder shadow="xs">
     <Stack gap={4}>
+      <Text size="xs" fw={600}>{MODE_NAME[layout.stereo ? 'stereo' : 'film']}</Text>
       <Text size="xs" fw={600}>Jak tu słychać w {layout.name.split(' – ')[0]}</Text>
-      <Text size="xs" c="dimmed">Skala dla systemów: {CATEGORY_NAME[coverageOf(layout).category]}</Text>
+      <Text size="xs" c="dimmed">{layout.stereo ? 'Gdzie słychać wokal, a nie czy muzyka brzmi dobrze' : `Skala dla systemów: ${CATEGORY_NAME[coverageOf(layout).category]}`}</Text>
       {([4, 3, 2, 1] as const).map((l) => (
         <Group key={l} gap={8} wrap="nowrap">
           <div className="swatch" style={{ background: colors[l] }} />
-          <Text size="xs">{LEVEL_NAME[l]}</Text>
+          <Text size="xs">{levelNames(layout.stereo)[l]}</Text>
         </Group>
       ))}
       <Group gap={8} wrap="nowrap">
         <div style={{ width: 22, borderTop: `3px solid ${ACCENT}`, flex: 'none' }} />
-        <Text size="xs">Najdokładniejszy obraz dźwięku</Text>
+        <Text size="xs">{layout.stereo ? 'Najdokładniejsza scena' : 'Najdokładniejszy obraz dźwięku'}</Text>
       </Group>
     </Stack>
   </Paper>

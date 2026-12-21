@@ -13,6 +13,7 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 ## Co potrafi
 
 - **Pracuje na Twoim planie.** Wczytujesz PDF od architekta albo zwykły obraz i skalujesz go jednym znanym wymiarem. Nie masz rzutu? Narysuj ściany na pustym arkuszu i wpisz ich długości z klawiatury.
+- **Ocenia film i muzykę osobno.** W trybie „Muzyka stereo” grają tylko L, R i subwoofer, a zamiast dialogów przy ekranie liczy się scena między głośnikami.
 - **Pilnuje kątów Dolby.** Głośnika nie da się wysunąć poza zalecany zakres, a podczas przeciągania widać dozwolony obszar.
 - **Pokazuje, gdzie usiąść.** Mapa z czterema poziomami zmienia się na żywo, gdy przesuwasz głośniki, obracasz układ lub go przestawiasz.
 - **Sprawdza miejsca całej rodziny.** Dodaj domowników na planie, a program powie, jak słyszy każdy z nich, dlaczego i co poprawić.
@@ -30,12 +31,12 @@ Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi o
 2. Zaznacz na rzucie znany wymiar i wpisz jego długość.
 3. Narysuj ściany i podaj wysokość pokoju. Ścianę kończysz kliknięciem albo wskazujesz myszą kierunek, wpisujesz długość w centymetrach i naciskasz Enter. Gotową ścianę możesz przeciągnąć, a zamknięty pokój pokazuje swoją powierzchnię. Możesz też dodać meble i ustawić ich wymiary.
 4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oba możesz potem przeciągnąć.
-5. Wybierz układ i dopasuj głośniki do swojego pokoju.
+5. Wybierz układ i dopasuj głośniki do swojego pokoju. Jeśli słuchasz też płyt, przełącz „Czego słuchasz” na „Muzyka stereo” i sprawdź to samo ustawienie.
 6. Dodaj osoby, które oglądają z Tobą, i przeciągnij je na ich miejsca.
 
 ## Skąd biorą się wyniki
 
-Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i kierunek dźwięku z każdego głośnika, a progi różnic głośności pochodzą ze standardu CEDIA/CTA-RP22. Zamiast procentów pokazujemy opisowe poziomy, bo badania nie pozwalają uczciwie policzyć „procentu zanurzenia”. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md). Przegląd badań, na których opierają się oceny miejsc, jest w [docs/badanie-miejsca-odsluchu.md](docs/badanie-miejsca-odsluchu.md).
+Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i kierunek dźwięku z każdego głośnika, a progi różnic głośności pochodzą ze standardu CEDIA/CTA-RP22. Zamiast procentów pokazujemy opisowe poziomy, bo badania nie pozwalają uczciwie policzyć „procentu zanurzenia”. **Chcesz sprawdzić, czy liczymy rzetelnie?** Zacznij od [Jak oceniamy „Film i gry”](docs/film-i-gry.md): przykład do policzenia kalkulatorem, pochodzenie progów, porównanie z testami odsłuchowymi i ograniczenia. Wzory, źródła i przyjęte założenia opisuje [docs/akustyka.md](docs/akustyka.md). Przegląd badań, na których opierają się oceny miejsc, jest w [docs/badanie-miejsca-odsluchu.md](docs/badanie-miejsca-odsluchu.md).
 
 Model nie uwzględnia odbić (poza odbiciem od sufitu dla głośników Atmos Enabled), mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 

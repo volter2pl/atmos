@@ -1,6 +1,6 @@
 import { planToLocal } from './acoustics/geometry'
-import { getLayout, type Layout } from './acoustics/layouts'
-import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
+import { getLayout, playing, type Layout } from './acoustics/layouts'
+import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, STAGE_IDEAL_DEG, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
 import { ENABLED } from './acoustics/reflection'
 import { personName, suggestion } from './acoustics/seats'
 import { closedRooms, EBU_LISTENER_WALL, EBU_SPEAKER_WALL, insidePolygon, isBlocked, polygonArea, wallDistances, type Segment, type WallDistance } from './acoustics/walls'
@@ -21,7 +21,7 @@ export interface SeatResult {
   hint: string | null
 }
 
-/** Oceny głównego miejsca i dodanych osób, od najsłabszej; miejsca za ścianą na końcu. */
+/** Oceny głównego miejsca i dodanych osób, od najsłabszej; miejsca za ścianą na końcu. layout i sources z playing(). */
 export function seatResults(p: Project, layout: Layout, sources: Source[], segments: Segment[]): SeatResult[] {
   const scale = pxPerM(p)
   if (!p.listener || !scale) return []
@@ -73,6 +73,10 @@ export type Warning =
   | { code: 'enabled-near-seat'; speakers: string[]; distance: number }
   /** Atmos Enabled wyżej niż połowa ściany */
   | { code: 'enabled-too-high'; speakers: string[]; maxHeight: number }
+  /** Muzyka stereo: kąt między L i R w głównym miejscu wyraźnie mniejszy niż 60° */
+  | { code: 'stereo-angle'; deg: number }
+  /** Muzyka stereo: L i R mają różne odległości do swoich ścian bocznych [m] */
+  | { code: 'stereo-asymmetry'; left: number; right: number }
 
 /** Odchyłka sufitowych od linii przednich L/R, od której pokazujemy uwagę [m] */
 export const TOP_ALIGN_TOLERANCE = 0.3
@@ -81,9 +85,35 @@ export const TOP_OFF_AXIS_DEG = 45
 /** Odchylenie osi układu od telewizora, od którego pokazujemy uwagę [°]: ten sam próg, przy którym dialogi tracą najwyższą ocenę */
 export const OFF_TV_DEG = DIALOG_DEG[0]
 
-export function designWarnings(p: Project, sources: Source[], segments: Segment[], readouts: SpeakerReadout[]): Warning[] {
+/** Od takiej różnicy do 60° podpowiadamy szersze ustawienie L i R [°] – założenie */
+export const STAGE_ANGLE_TOLERANCE = 3
+/** Różnica odległości L i R od ścian bocznych, od której pokazujemy uwagę [m] – założenie; normy wymagają symetrii, ale bez liczby */
+export const SIDE_WALL_TOLERANCE = 0.5
+
+/** Odległość głośnika od ściany po jego stronie; null, gdy jej nie zaznaczono. */
+const sideWall = (s: Source, segments: Segment[]) =>
+  wallDistances(s.pos, segments).find((d) => {
+    const [df, dr] = [d.foot.fwd - s.pos.fwd, (d.foot.right - s.pos.right) * s.def.side]
+    return dr > Math.abs(df)
+  })?.distance ?? null
+
+function stereoWarnings(sources: Source[], segments: Segment[]): Warning[] {
   const out: Warning[] = []
-  const offTv = p.tv && p.listener ? headingError(systemHeading(p), Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : 0
+  const [l, r] = ['L', 'R'].map((id) => sources.find((s) => s.def.id === id)!)
+  const deg = ((Math.atan2(r.pos.right, r.pos.fwd) - Math.atan2(l.pos.right, l.pos.fwd)) * 180) / Math.PI
+  if (deg < STAGE_IDEAL_DEG - STAGE_ANGLE_TOLERANCE) out.push({ code: 'stereo-angle', deg })
+  const [left, right] = [sideWall(l, segments), sideWall(r, segments)]
+  if (left !== null && right !== null && Math.abs(left - right) > SIDE_WALL_TOLERANCE) out.push({ code: 'stereo-asymmetry', left, right })
+  return out
+}
+
+/** Uwagi dotyczą głośników, które grają w wybranym trybie; w muzyce stereo ekran, centralny i sufit nie mają znaczenia. */
+export function designWarnings(p: Project, allSources: Source[], segments: Segment[], allReadouts: SpeakerReadout[]): Warning[] {
+  const stereo = p.mode === 'stereo'
+  const { sources } = playing(getLayout(p.layoutId!)!, allSources, p.mode)
+  const readouts = allReadouts.filter((r) => sources.some((s) => s.def.id === r.def.id))
+  const out: Warning[] = stereo ? stereoWarnings(sources, segments) : []
+  const offTv = !stereo && p.tv && p.listener ? headingError(systemHeading(p), Math.atan2(p.tv.y - p.listener.y, p.tv.x - p.listener.x)) : 0
   if (offTv > OFF_TV_DEG) out.push({ code: 'off-tv', deg: offTv })
   const center = readouts.find((r) => r.def.id === 'C')?.angle ?? 0
   if (center > BLUR_BED_DEG) out.push({ code: 'center-off-axis', deg: center })
@@ -137,6 +167,7 @@ function enabledWarnings(p: Project, sources: Source[], segments: Segment[]): Wa
 }
 
 export interface DesignResult {
+  /** Wybrany układ i wszystkie jego głośniki; oceny liczymy z tych, które grają w trybie projektu */
   layout: Layout
   sources: Source[]
   segments: Segment[]
@@ -154,10 +185,11 @@ export function analyzeDesign(p: Project): DesignResult | null {
   if (!sources.length) return null
   const segments = wallSegments(p)
   const readouts = speakerReadouts(sources)
+  const on = playing(layout, sources, p.mode)
   return {
     layout, sources, segments, readouts,
-    grid: computeGrid(layout, sources, p.calibrated, visibleFrom(segments)),
-    seats: seatResults(p, layout, sources, segments),
+    grid: computeGrid(on.layout, on.sources, p.calibrated, visibleFrom(segments)),
+    seats: seatResults(p, on.layout, on.sources, segments),
     warnings: designWarnings(p, sources, segments, readouts),
   }
 }

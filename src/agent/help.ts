@@ -44,11 +44,17 @@ Ocena miejsca = najsłabsza z części:
             bez C (układ 2.1, phantom: true) głos to źródło pozorne między L i R: ucieka do bliższego głośnika (speaker)
             o 7,5% drogi na dB i 13% na 0,1 ms, więc już ok. 25 cm od osi jest 2;
             collapsed: true = głos słychać tylko z jednego głośnika (najwyżej 2)
+  stage     tylko tryb stereo, zamiast dialog: o ile stopni środek sceny (wokal) przesuwa się do bliższego głośnika (speaker);
+            do 1/3 drogi do głośnika → 4, do 3/4 → 3, dalej → 2; collapsed: true = tylko z jednego głośnika;
+            widthDeg = kąt między L i R z tego miejsca, issue 'narrow' = poniżej 34°, bez wpływu na poziom. Progi to założenia.
+            W tym trybie poziom mówi, gdzie słychać wokal (rating: 'Wokal pośrodku'…), a nie czy muzyka brzmi dobrze; unikać trzeba tylko 1.
   screen    różnica poziomów L/C/R [dB]
   surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony) lub 'front' (słychać z przodu) obniża o 1
   top       różnica poziomów sufitowych i Atmos Enabled [dB]; issue 'side' obniża o 1
   reflection  tylko Atmos Enabled: o ile odbicie od sufitu przewyższa dźwięk prosto z głośnika [dB], dla najsłabszego
             modułu (speaker): ≥6 → 4, ≥3 → 3, ≥0 → 2, mniej → 1 (głośnik słychać z jego wysokości)
+Tryb: atmos.options.set({mode: 'stereo'}) ocenia słuchanie muzyki stereo (grają tylko L, R i SW; telewizor, C, surroundy i sufit
+się nie liczą), 'film' (domyślny) – filmy i gry. Głośniki stoją w obu trybach tak samo, więc przed oddaniem projektu sprawdź oba, jeśli operator słucha też muzyki.
 Ocena jest w skali wybranego układu: 4 = tak dobrze, jak ten układ potrafi. Nie porównuj nią różnych układów.
 Do tego jest pole system w evaluate(), compare() i layouts(): category (front | surround | immersive),
   coverage.front/around/above.grade (0 brak głośników, 1 częściowo, 2 w pełni), speakers (bez subwoofera),
@@ -64,7 +70,8 @@ Kąty Dolby są twardym ograniczeniem: ruch poza zakres jest przycinany (speaker
 Wyjątek: C można odsunąć od osi do 22°, żeby stanął przed telewizorem wiszącym z boku. Kąty pozostałych głośników liczą się wtedy
 nadal od osi układu, a odchylenie C od 0° zmniejsza margin.
 Uwagi (warnings[].code): off-tv, center-off-axis, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,
-  enabled-ceiling, enabled-near-seat, enabled-too-high (te trzy tylko dla Atmos Enabled).`,
+  enabled-ceiling, enabled-near-seat, enabled-too-high (te trzy tylko dla Atmos Enabled),
+  stereo-angle, stereo-asymmetry (tylko w trybie stereo; tam nie ma uwag o telewizorze, C i suficie).`,
 
   cli: `Node (bez przeglądarki), z katalogu repozytorium:
 

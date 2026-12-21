@@ -9,7 +9,7 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
     <Stack gap="sm">
       <div>
         <Title order={5}>Jak słychać na miejscach</Title>
-        <Text size="sm">Dla każdego miejsca osobno sprawdzamy:</Text>
+        <Text size="sm">W trybie „Film i gry” dla każdego miejsca osobno sprawdzamy:</Text>
         <List size="sm">
           <List.Item><b>dialogi:</b> czy głos z głośnika centralnego słychać przy ekranie,</List.Item>
           <List.Item><b>przód, otoczenie i sufit:</b> czy któryś głośnik grupy nie gra dużo głośniej od pozostałych, bo stoi bliżej,</List.Item>
@@ -20,6 +20,23 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           CEDIA/CTA-RP22, ale nazwy poziomów i sposób łączenia ocen są naszym założeniem. „Bardzo dobrze” nie oznacza zgodności z RP22.
         </Text>
         <Text size="sm" mt={4}>Nie podajemy procentów, bo nie znaleźliśmy badań, które pozwalałyby uczciwie je wyliczyć dla Dolby Atmos w domu.</Text>
+        <Text size="sm" mt={4}>
+          Przykład do policzenia, pochodzenie progów i porównanie z testami odsłuchowymi:{' '}
+          <Src href="https://github.com/volter2pl/atmos/blob/main/docs/film-i-gry.md">Jak oceniamy „Film i gry”</Src>
+        </Text>
+      </div>
+      <div>
+        <Title order={5}>Muzyka stereo</Title>
+        <Text size="sm">
+          Grają tylko L, R i subwoofer, jak w trybie Stereo amplitunera, także w większym systemie. Ekran się nie liczy. Sprawdzamy,
+          czy wokal zostaje pośrodku między głośnikami: do jednej trzeciej drogi do głośnika słychać go pośrodku, do trzech czwartych trochę z boku,
+          a dalej przy bliższym głośniku. To nasze założenia, bo nie znaleźliśmy badań o tym, jakie przesunięcie słuchacze akceptują bez obrazu.
+        </Text>
+        <Text size="sm" mt={4}>
+          Dobry pas ma ok. 40 cm szerokości, bo z boku bliższy głośnik słychać wcześniej. Dźwięki nagrane w jednym kanale zostają po swojej stronie;
+          ucieka to, co nagrano pośrodku. Nie ma znaczenia, w którą stronę patrzysz. Mapa nie mówi, czy muzyka brzmi dobrze:
+          unikaj tylko miejsc, w których dominuje bliski głośnik. Trybów, które rozkładają stereo na wszystkie głośniki, nie oceniamy.
+        </Text>
       </div>
       <div>
         <Title order={5}>Dlaczego 2.1 też może mieć „Bardzo dobrze”</Title>
@@ -35,11 +52,11 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
         </Text>
       </div>
       <div>
-        <Title order={5}>Najdokładniejszy obraz dźwięku</Title>
+        <Title order={5}>Najdokładniejszy obraz dźwięku (w stereo: najdokładniejsza scena)</Title>
         <Text size="sm">Węższy obszar wewnątrz linii, w którym naraz:</Text>
         <List size="sm">
           <List.Item>dźwięk z C i z L/R dociera z różnicą poniżej 1 ms, więc nie „ucieka” do bliższego głośnika,</List.Item>
-          <List.Item>bez głośnika centralnego: głos nie odsuwa się od środka o więcej niż 10°,</List.Item>
+          <List.Item>bez głośnika centralnego: głos nie odsuwa się od środka o więcej niż 10° (w trybie stereo: o jedną trzecią drogi do głośnika),</List.Item>
           <List.Item>żaden głośnik nie odstaje od średniego poziomu o więcej niż 3 dB,</List.Item>
           <List.Item>kąty mieszczą się w zakresach Dolby z zapasem na dokładność słuchu: 10° w poziomie i 20° dla sufitu.</List.Item>
         </List>
@@ -81,6 +98,7 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           <List.Item><Src href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6538976/">Stenzel i in.: zgodność głosu z obrazem</Src></List.Item>
           <List.Item><Src href="https://tech.ebu.ch/docs/tech/tech3276.pdf">EBU Tech 3276: warunki odsłuchu</Src></List.Item>
           <List.Item><Src href="http://www.hauptmikrofon.de/HW/AES112_Wittek_Theile.pdf">Wittek i Theile 2002: przesunięcie źródła pozornego w stereo</Src></List.Item>
+          <List.Item><Src href="https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1116-3-201502-I!!PDF-E.pdf">ITU-R BS.1116-3: ustawienie i obszar odsłuchu stereo</Src></List.Item>
           <List.Item><Src href="https://www.jstage.jst.go.jp/article/ast/43/2/43_E2169/_pdf">Eaton i Lee 2022: stereo, surround i dźwięk 3D w testach odsłuchowych</Src></List.Item>
           <List.Item><Src href="https://arxiv.org/pdf/1907.11425">IEEE/ACM TASLP 2020: lokalizacja a różnice czasu i poziomu</Src></List.Item>
           <List.Item><Src href="https://professional.dolby.com/siteassets/tv/home/dolby-atmos/dolby-atmos-enabled-speaker-technology.pdf">Dolby: Dolby Atmos Enabled Speaker Technology</Src></List.Item>

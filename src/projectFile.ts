@@ -1,5 +1,5 @@
 import { constrain, defaultPlacements, heightAboveEars, placementToLocal, snapModules, type Placement, type Placements, type Point } from './acoustics/geometry'
-import { getLayout } from './acoustics/layouts'
+import { getLayout, MODES } from './acoustics/layouts'
 import { NAME_LENGTH, type Person } from './acoustics/seats'
 import type { Wall } from './acoustics/walls'
 import { BLANK_SCALE } from './blankPlan'
@@ -75,6 +75,8 @@ export function parseProject(text: string): Project {
     symmetric: bool(s.symmetric, initial.symmetric),
     tvFollows: bool(s.tvFollows, initial.tvFollows),
     calibrated: bool(s.calibrated, initial.calibrated),
+    // Starsze pliki nie mają trybu: to projekty ocenione dla filmu.
+    mode: MODES.find((m) => m === s.mode) ?? initial.mode,
     enabledIntegrated: bool(s.enabledIntegrated, initial.enabledIntegrated),
     showMeasures: bool(s.showMeasures, true),
     showPeople: bool(s.showPeople, true),

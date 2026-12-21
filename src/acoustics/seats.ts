@@ -18,27 +18,37 @@ export const PERSON_SPACING = 0.6
 export const personName = (p: Person) => p.name.trim() || `Osoba ${p.id}`
 
 export const LEVEL_NAME: Record<Level, string> = { 4: 'Bardzo dobrze', 3: 'Dobrze', 2: 'Słabiej', 1: 'Dominuje bliski głośnik' }
+/** W muzyce stereo poziom mówi, gdzie słychać wokal, a nie czy muzyka brzmi dobrze. Dopiero 1 znaczy: lepiej tu nie siadać. */
+export const STAGE_LEVEL_NAME: Record<Level, string> = { 4: 'Wokal pośrodku', 3: 'Wokal trochę z boku', 2: 'Wokal przy bliższym głośniku', 1: 'Dominuje bliski głośnik' }
+export const levelNames = (stereo?: boolean) => (stereo ? STAGE_LEVEL_NAME : LEVEL_NAME)
+export const ratingOf = (q: Quality) => levelNames(q.parts.stage !== undefined)[q.level]
 export const PART_NAME: Record<PartId, string> = {
-  dialog: 'Dialogi przy ekranie', screen: 'Dźwięk z przodu', surround: 'Otoczenie', top: 'Sufit', reflection: 'Odbicie od sufitu',
+  dialog: 'Dialogi przy ekranie', stage: 'Scena stereo', screen: 'Dźwięk z przodu', surround: 'Otoczenie', top: 'Sufit', reflection: 'Odbicie od sufitu',
 }
 /** Kolejność wyświetlania */
-export const PARTS: PartId[] = ['dialog', 'screen', 'surround', 'top', 'reflection']
+export const PARTS: PartId[] = ['dialog', 'stage', 'screen', 'surround', 'top', 'reflection']
 
 const num = (v: number, d = 1) => v.toLocaleString('pl', { minimumFractionDigits: d, maximumFractionDigits: d })
 
 /** Część, która wyznacza ocenę; przy remisie ta, którą najłatwiej poprawić. */
 export const weakestPart = (q: Quality): PartId =>
-  (['surround', 'top', 'reflection', 'screen', 'dialog'] as const).find((id) => q.parts[id]?.level === q.level)!
+  (['surround', 'top', 'reflection', 'stage', 'screen', 'dialog'] as const).find((id) => q.parts[id]?.level === q.level)!
 
 /** Dlaczego ocena nie jest najwyższa. */
 export function reason(q: Quality): string {
   if (q.level === 4) {
+    if (q.parts.stage?.issue === 'narrow') return `Wokal słychać pośrodku, ale L i R widać stąd pod kątem ${num(q.parts.stage.width!, 0)}°, więc scena jest wąska (zalecane 60°).`
+    if (q.parts.stage) return 'Wokal słychać pośrodku, między głośnikami L i R.'
     return q.frontDelayMs >= SHIFT_NOTICE_MS
       ? 'Dialogi zostają przy ekranie, ale część dźwięków z przodu słychać z bliższego głośnika.'
       : 'Głośniki są tu dobrze wyrównane.'
   }
   const id = weakestPart(q)
   const part = q.parts[id]!
+  if (id === 'stage') {
+    if (part.collapsed) return `Wokal i wszystko, co nagrano pośrodku, słychać tu tylko z głośnika ${part.speaker!.label}. Dźwięki nagrane w jednym kanale zostają po swojej stronie.`
+    return `Wokal i środek sceny słychać tu ${num(part.value, 0)}° bliżej głośnika ${part.speaker!.label}.`
+  }
   if (id === 'dialog' && part.phantom) {
     if (part.collapsed) return `Bez głośnika centralnego głos słychać tu tylko z głośnika ${part.speaker!.label}, ${num(part.value, 0)}° obok obrazu.`
     return `Bez głośnika centralnego głos powstaje między L i R. Tu słychać go ${num(part.value, 0)}° obok obrazu${part.speaker ? `, bliżej głośnika ${part.speaker.label}` : ''}.`
@@ -82,6 +92,7 @@ export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.
     }
     return null
   }
+  if (layout.stereo) return closer() ?? 'Ustaw L i R w równej odległości od tego miejsca.'
   if (weak === 'dialog' && !hasCenter(layout)) {
     return `${closer() ?? 'Ustaw telewizor i miejsce na osi zestawu, w połowie drogi między L i R.'} Głośnik centralny przy telewizorze utrzymałby głos przy ekranie także tutaj.`
   }

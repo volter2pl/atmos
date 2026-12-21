@@ -75,7 +75,7 @@ describe('kontrakt API agentów', () => {
     expect(atmos.status()).toMatchObject({ ready: true, step: 'design' })
 
     const e = atmos.evaluate()
-    expect(Object.keys(e)).toEqual(['layout', 'calibrated', 'summary', 'seats', 'sweetSpot', 'warnings', 'system'])
+    expect(Object.keys(e)).toEqual(['layout', 'calibrated', 'summary', 'seats', 'sweetSpot', 'warnings', 'system', 'mode'])
     expect(Object.keys(e.summary)).toEqual(['worst', 'mean', 'seats', 'warnings'])
     expect(e.seats[0]).toMatchObject({ id: 0, name: 'Główne miejsce', blocked: false, level: expect.any(Number), rating: expect.any(String) })
     for (const k of ['weakest', 'parts', 'reason', 'frontDelayMs', 'margin', 'suggestion']) expect(e.seats[0]).toHaveProperty(k)
@@ -189,6 +189,49 @@ describe('kontrakt API agentów', () => {
     // Telewizor z boku: uwaga nie każe przesuwać głośnika, którego nie ma.
     atmos.tv.set({ x: 1, y: 0.1 }, { x: 2.5, y: 3.1 })
     expect(atmos.evaluate().warnings.find((w: { code: string }) => w.code === 'off-tv').message).toContain('nie ma głośnika centralnego')
+  })
+
+  it('tryb muzyki stereo: grają L, R i SW, bez części i uwag filmowych, z cofaniem i zapisem w pliku', async () => {
+    atmos.tv.set({ x: 1, y: 0.1 }, { x: 2.5, y: 3.1 })
+    atmos.layout.select('5.1.4')
+    const film = atmos.evaluate()
+    expect(film.mode).toBe('film')
+    expect(film.summary.warnings).toContain('off-tv')
+    const placed = atmos.speakers.list().map((s: { at: unknown }) => s.at)
+    expect(atmos.options.set({ mode: 'stereo' })).toMatchObject({ mode: 'stereo', calibrated: true })
+    const e = atmos.evaluate()
+    expect(e).toMatchObject({ mode: 'stereo', layout: '5.1.4', system: film.system })
+    expect(Object.keys(e.seats[0].parts).sort()).toEqual(['screen', 'stage'])
+    expect(e.seats[0]).toMatchObject({ level: 4, parts: { stage: { unit: 'deg', widthDeg: 52 } } })
+    for (const code of ['off-tv', 'low-ceiling', 'tops-misaligned']) expect(e.summary.warnings).not.toContain(code)
+    expect(e.warnings.find((w: { code: string }) => w.code === 'stereo-angle')).toMatchObject({ deg: 52 })
+    const list = atmos.speakers.list()
+    expect(list.map((s: { at: unknown }) => s.at)).toEqual(placed)
+    expect(list.filter((s: { plays: boolean }) => s.plays).map((s: { id: string }) => s.id)).toEqual(['L', 'R', 'SW'])
+    expect(atmos.probe({ fwd: 0, right: 0.6 })).toMatchObject({ level: 2, rating: 'Wokal przy bliższym głośniku', weakest: 'stage' })
+    atmos.speakers.move('L', { azimuth: 30 })
+    expect(atmos.evaluate().summary.warnings).not.toContain('stereo-angle')
+    await atmos.project.save()
+    atmos.undo()
+    atmos.undo()
+    expect(atmos.evaluate()).toEqual(film)
+    await atmos.project.open(saved.at(-1)!)
+    expect(atmos.options.get().mode).toBe('stereo')
+    expect(() => atmos.options.set({ mode: 'auto' })).toThrow(AtmosError)
+  })
+
+  it('uwaga o nierównych ścianach bocznych tylko w trybie stereo', () => {
+    // Pokój 5 m, miejsce 1,8 m od lewej ściany: L i R mają różne odległości do ścian bocznych.
+    atmos.tv.set({ x: 1.8, y: 0.1 }, { x: 1.8, y: 3.1 })
+    atmos.layout.select('2.1')
+    expect(atmos.evaluate().summary.warnings).not.toContain('stereo-asymmetry')
+    atmos.options.set({ mode: 'stereo' })
+    const w = atmos.evaluate().warnings.find((x: { code: string }) => x.code === 'stereo-asymmetry')
+    const [l, right] = ['L', 'R'].map((id) => atmos.speakers.list().find((s: { id: string }) => s.id === id).at.x)
+    expect(w.left).toBeCloseTo(l, 1)
+    expect(w.right).toBeCloseTo(5 - right, 1)
+    atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 2.5, y: 3.1 })
+    expect(atmos.evaluate().summary.warnings).not.toContain('stereo-asymmetry')
   })
 
   it.each(['2.1', '5.1.4', '5.1.4-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {

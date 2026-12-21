@@ -19,7 +19,7 @@ export const BLUR_TOP_DEG = 20
 
 /** 4 = bardzo dobrze, 3 = dobrze, 2 = słabiej, 1 = dominuje bliski głośnik. */
 export type Level = 1 | 2 | 3 | 4
-export type PartId = 'dialog' | 'screen' | 'surround' | 'top' | 'reflection'
+export type PartId = 'dialog' | 'stage' | 'screen' | 'surround' | 'top' | 'reflection'
 /**
  * Największa różnica poziomów między głośnikami grupy [dB] dla poziomów 4, 3 i 2.
  * Progi: CEDIA/CTA-RP22, parametry 4, 6 i 10 (Performance Level 3, 2 i 1). Przypisanie do naszych nazw to założenie.
@@ -38,16 +38,31 @@ export const PHANTOM_PER_MS = 1.3
 export const phantomShift = (levelDb: number, leadMs: number) =>
   Math.max(-1, Math.min(1, levelDb * PHANTOM_PER_DB + leadMs * PHANTOM_PER_MS))
 
+/**
+ * Scena stereo (muzyka). Badań o tym, jakie przesunięcie wokalu słuchacze akceptują bez obrazu, nie znaleźliśmy, więc progi to
+ * założenia. Oba są ułamkiem drogi od środka sceny do głośnika: 1/3 to rozmycie lokalizacji (10°) przy zalecanej scenie 60°,
+ * 3/4 to granica liniowości z pracy Witteka i Theilego. Wspólna miara jest konieczna: próg w stopniach obok progu w ułamku
+ * schodziłyby się daleko od głośników, gdzie cała połowa sceny ma kilkanaście stopni.
+ */
+export const STAGE_CENTER = 1 / 3
+export const STAGE_SHIFT = 0.75
+/** Najwęższa scena, jaką dopuszcza ITU-R BS.1116-3: odległość do 1,7 rozstawu L–R, czyli 2·asin(1/3,4) [°]. Węższą tylko opisujemy, bez wpływu na poziom. */
+export const STAGE_MIN_DEG = 34
+/** Kąt między L i R zalecany dla muzyki (RP22 5.5.1, EBU Tech 3276, ITU-R BS.1116-3) [°] */
+export const STAGE_IDEAL_DEG = 60
+
 export interface Part {
   level: Level
-  /** Różnica poziomów w grupie [dB]; dla dialogów kąt między głosem a obrazem [°] */
+  /** Różnica poziomów w grupie [dB]; dla dialogów kąt między głosem a obrazem, dla sceny przesunięcie jej środka [°] */
   value: number
   /** Najgłośniejszy głośnik grupy */
   loudest?: SpeakerDef
   /** Głośnik, od którego zależy wartość (dla odbicia: ten z najmniejszą przewagą odbicia) */
   speaker?: SpeakerDef
   /** Głośnik słychać z niewłaściwej strony albo z przodu; obniża ocenę o jeden poziom (założenie) */
-  issue?: 'side' | 'front'
+  issue?: 'side' | 'front' | 'narrow'
+  /** Scena stereo: kąt między L i R widziany z miejsca [°]; issue 'narrow' = scena wąska (nie zmienia poziomu) */
+  width?: number
   /** Dialogi: głos to źródło pozorne między L i R (system bez głośnika centralnego); speaker = głośnik, do którego ucieka */
   phantom?: boolean
   /** Źródło pozorne przeszło całkiem do głośnika `speaker` */
@@ -165,12 +180,14 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
     const bearing = (l: { fwd: number; right: number }) => toDeg(Math.atan2(l.right - right, l.fwd - fwd))
     let voice = bearing(center)
     let shift = 0
+    let halfStage = 0
     if (centerIdx === undefined) {
       const [al, ar] = [bearing(active[li].pos), bearing(active[ri].pos)]
       const half = wrapDeg(ar - al) / 2
+      halfStage = Math.abs(half)
       shift = phantomShift(level[ri] - level[li], time[li] - time[ri])
       voice = al + half * (1 + shift)
-      blurRatio = Math.max(blurRatio, Math.abs(half * shift) / BLUR_BED_DEG)
+      blurRatio = Math.max(blurRatio, layout.stereo ? Math.abs(shift) / STAGE_CENTER : Math.abs(half * shift) / BLUR_BED_DEG)
     }
 
     const part = (group: number[], limits: readonly [number, number, number], checkSide = true, inFront = false): Part => {
@@ -206,7 +223,15 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       }
       parts.reflection = { level: spreadLevel(-value, [-REFLECTION_DB[0], -REFLECTION_DB[1], -REFLECTION_DB[2]]), value, speaker: active[worst].def }
     }
-    if (tv) {
+    if (layout.stereo) {
+      const value = halfStage * Math.abs(shift)
+      parts.stage = {
+        level: Math.abs(shift) > STAGE_SHIFT ? 2 : Math.abs(shift) <= STAGE_CENTER ? 4 : 3, value, width: 2 * halfStage, phantom: true,
+        ...(2 * halfStage < STAGE_MIN_DEG ? { issue: 'narrow' as const } : {}),
+        ...(Math.abs(shift) >= 1 ? { collapsed: true } : {}),
+        ...(Math.abs(shift) > 0.05 ? { speaker: active[shift > 0 ? ri : li].def } : {}),
+      }
+    } else if (tv) {
       const value = Math.abs(wrapDeg(voice - bearing(tv)))
       parts.dialog = {
         // Głos w całości w jednym głośniku: stereo się tu rozpadło, choćby ten głośnik stał blisko obrazu (założenie).

@@ -1,9 +1,9 @@
 import { ActionIcon, Button, Collapse, Group, Switch, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { IconChevronDown, IconTrash, IconUserPlus } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
-import type { Layout } from '../acoustics/layouts'
+import { MODE_NAME, playing, type Layout } from '../acoustics/layouts'
 import { SHIFT_NOTICE_MS, type Level, type Part, type PartId, type Quality, type Source } from '../acoustics/model'
-import { LEVEL_NAME, NAME_LENGTH, PART_NAME, PARTS, reason } from '../acoustics/seats'
+import { LEVEL_NAME, levelNames, NAME_LENGTH, PART_NAME, PARTS, ratingOf, reason } from '../acoustics/seats'
 import type { Segment } from '../acoustics/walls'
 import { seatResults, type SeatResult } from '../analysis'
 import { MAX_PEOPLE, useProject } from '../store'
@@ -11,9 +11,9 @@ import { Section } from './Section'
 import { useLevelColors } from './useLevelColors'
 
 /** Cztery słupki jak zasięg: tyle zapalonych, ile wynosi poziom, w kolorze tego poziomu z mapy. */
-export function LevelMeter({ level, size = 'sm' }: { level: Level | null; size?: 'sm' | 'lg' }) {
+export function LevelMeter({ level, size = 'sm', label }: { level: Level | null; size?: 'sm' | 'lg'; label?: string }) {
   const colors = useLevelColors()
-  return <span className="meter" data-size={size} role="img" aria-label={level ? LEVEL_NAME[level] : 'Bez oceny'}>
+  return <span className="meter" data-size={size} role="img" aria-label={level ? label ?? LEVEL_NAME[level] : 'Bez oceny'}>
     {([1, 2, 3, 4] as const).map((k) => (
       <span key={k} className="meter-bar" data-on={level !== null && k <= level ? '' : undefined}
         style={level !== null && k <= level ? { background: colors[level] } : undefined} />
@@ -22,7 +22,7 @@ export function LevelMeter({ level, size = 'sm' }: { level: Level | null; size?:
 }
 
 const partValue = (id: PartId, part: Part) =>
-  `${part.value.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${id === 'dialog' ? '°' : ' dB'}`
+  `${part.value.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${id === 'dialog' || id === 'stage' ? '°' : ' dB'}`
 
 export const PartRows = ({ q }: { q: Quality }) => (
   <div className="parts">
@@ -30,9 +30,9 @@ export const PartRows = ({ q }: { q: Quality }) => (
       const part = q.parts[id]
       return part && (
         <div key={id} className="part">
-          <LevelMeter level={part.level} />
+          <LevelMeter level={part.level} label={levelNames(id === 'stage')[part.level]} />
           <Text size="xs" className="part-name">{PART_NAME[id]}</Text>
-          <Text size="xs" className="part-value">{part.level === 1 ? 'Bliski głośnik' : LEVEL_NAME[part.level]} <span className="num dim">{partValue(id, part)}</span></Text>
+          <Text size="xs" className="part-value">{part.level === 1 ? 'Bliski głośnik' : levelNames(id === 'stage')[part.level]} <span className="num dim">{partValue(id, part)}</span></Text>
         </div>
       )
     })}
@@ -44,11 +44,12 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
   const p = useProject()
   const [open, setOpen] = useState<number | null>(null)
   const rows = useMemo(
-    () => seatResults(p, layout, sources, segments),
-    [layout, sources, segments, p.calibrated, p.people, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm, p.tv],
+    () => { const on = playing(layout, sources, p.mode); return seatResults(p, on.layout, on.sources, segments) },
+    [layout, sources, segments, p.mode, p.calibrated, p.people, p.listener, p.heading, p.rotation, p.ruler, p.rulerCm, p.tv],
   )
   const main = rows.find((r) => r.id === 0)
   const others = rows.filter((r) => r.id !== 0)
+  const stereo = p.mode === 'stereo'
   const system = layout.name.split(' – ')[0]
   const toggle = (id: number) => setOpen(open === id ? null : id)
 
@@ -60,7 +61,7 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
           onChange={(e) => p.patch({ showPeople: e.currentTarget.checked })} />
       )}
     >
-      {main && <MainSeat seat={main} system={system} open={open === 0} onToggle={() => toggle(0)} />}
+      {main && <MainSeat seat={main} scale={stereo ? MODE_NAME.stereo : `${MODE_NAME.film}, na skali ${system}`} open={open === 0} onToggle={() => toggle(0)} />}
       {others.length > 0 && (
         <div className="seat-list">
           {others.map((s) => <SeatRow key={s.id} seat={s} open={open === s.id} onToggle={() => toggle(s.id)} />)}
@@ -72,21 +73,24 @@ export function Seats({ layout, sources, segments }: { layout: Layout; sources: 
       >Dodaj osobę</Button>
       <Text size="xs" c="dimmed" mt={6}>
         {p.people.length > 0 ? 'Przeciągnij osobę na planie tam, gdzie siedzi. ' : 'Dodaj domowników, aby sprawdzić ich miejsca. '}
-        Liczymy tylko geometrię, bez basu i odbić. „Bardzo dobrze” znaczy: tak dobrze, jak potrafi {system}, a nie tak samo jak w większym systemie.
+        Liczymy tylko geometrię, bez basu i odbić.{' '}
+        {stereo
+          ? 'Pokazujemy, gdzie słychać wokal, a nie czy muzyka brzmi dobrze. Z boku nadal posłuchasz z przyjemnością, tylko scena się przesunie. Unikaj miejsc, w których dominuje bliski głośnik.'
+          : `Ocena dotyczy filmów i gier. „Bardzo dobrze” znaczy: tak dobrze, jak potrafi ${system}, a nie tak samo jak w większym systemie.`}
       </Text>
     </Section>
   )
 }
 
-function MainSeat({ seat, system, open, onToggle }: { seat: SeatResult; system: string; open: boolean; onToggle: () => void }) {
+function MainSeat({ seat, scale, open, onToggle }: { seat: SeatResult; scale: string; open: boolean; onToggle: () => void }) {
   const { q, hint, blocked } = seat
   return (
     <div className="seat-hero">
       <div className="seat-hero-top">
-        <LevelMeter level={blocked ? null : q.level} size="lg" />
+        <LevelMeter level={blocked ? null : q.level} size="lg" label={ratingOf(q)} />
         <div>
-          <div className="seat-hero-name">Główne miejsce, na skali {system}</div>
-          <div className="seat-hero-level">{blocked ? 'Za ścianą' : LEVEL_NAME[q.level]}</div>
+          <div className="seat-hero-name">Główne miejsce · {scale}</div>
+          <div className="seat-hero-level">{blocked ? 'Za ścianą' : ratingOf(q)}</div>
         </div>
       </div>
       <Text size="sm">{blocked ? 'To miejsce jest za ścianą, więc go nie oceniamy.' : reason(q)}</Text>
@@ -103,9 +107,9 @@ function SeatRow({ seat, open, onToggle }: { seat: SeatResult; open: boolean; on
     <div className="seat" data-open={open || undefined}>
       <div className="seat-head">
         <UnstyledButton className="seat-toggle" onClick={onToggle} aria-expanded={open}>
-          <LevelMeter level={blocked ? null : q.level} />
+          <LevelMeter level={blocked ? null : q.level} label={ratingOf(q)} />
           <span className="seat-name">{name}</span>
-          <span className="seat-level">{blocked ? 'za ścianą' : LEVEL_NAME[q.level]}</span>
+          <span className="seat-level">{blocked ? 'za ścianą' : ratingOf(q)}</span>
           <IconChevronDown size={16} className="chevron" data-open={open || undefined} />
         </UnstyledButton>
       </div>

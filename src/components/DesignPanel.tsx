@@ -1,9 +1,9 @@
-import { ActionIcon, Button, Collapse, Group, NumberInput, Stack, Switch, Table, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, NumberInput, SegmentedControl, Stack, Switch, Table, Text, UnstyledButton } from '@mantine/core'
 import {
   IconAlertTriangle, IconChevronDown, IconInfoCircle, IconRestore, IconRotate2, IconRotateClockwise2, IconRuler2, IconTrash,
 } from '@tabler/icons-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { getLayout, hasKind, LAYOUTS, type Layout } from '../acoustics/layouts'
+import { getLayout, hasKind, LAYOUTS, MODE_NAME, MODES, playing, type Layout, type Mode } from '../acoustics/layouts'
 import { ENABLED } from '../acoustics/reflection'
 import { computeGrid, headingError, speakerReadouts, type Source } from '../acoustics/model'
 import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
@@ -38,6 +38,17 @@ export function DesignConfig() {
       </Section>
       {layout && (
         <>
+          <Section title="Czego słuchasz">
+            <SegmentedControl
+              fullWidth aria-label="Czego słuchasz" value={p.mode} onChange={(v) => p.patch({ mode: v as Mode })}
+              data={MODES.map((m) => ({ value: m, label: MODE_NAME[m] }))}
+            />
+            <Text size="xs" c="dimmed" mt={6}>
+              {p.mode === 'stereo'
+                ? 'Grają tylko L, R i subwoofer, jak w trybie Stereo amplitunera. Oceniamy scenę między głośnikami, nie ekran.'
+                : `${hasCenter(layout) ? 'Grają wszystkie głośniki. ' : ''}Ocena sprawdza też, czy głos słychać przy ekranie.`}
+            </Text>
+          </Section>
           <Section title="Ustawienie">
             <Stack gap="md">
               <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -62,7 +73,8 @@ export function DesignConfig() {
                 checked={p.tvFollows} onChange={(e) => p.patch({ tvFollows: e.currentTarget.checked })}
               />
               <Switch
-                label="Amplituner skalibrowany" description="Opóźnienia i poziomy wyrównane w punkcie odsłuchu"
+                label="Amplituner skalibrowany"
+                description={`Opóźnienia i poziomy wyrównane w punkcie odsłuchu${p.mode === 'stereo' ? '. Tryby Direct i Pure Direct mogą wyłączać korekcję; sprawdź w instrukcji amplitunera.' : ''}`}
                 checked={p.calibrated} onChange={(e) => p.patch({ calibrated: e.currentTarget.checked })}
               />
               <Switch
@@ -208,12 +220,13 @@ export function DesignResults() {
   const result = useMemo(() => {
     if (!layout || !sources.length) return null
     const readouts = speakerReadouts(sources)
+    const on = playing(layout, sources, p.mode)
     return {
-      grid: computeGrid(layout, sources, p.calibrated, visibleFrom(segments)),
+      grid: computeGrid(on.layout, on.sources, p.calibrated, visibleFrom(segments)),
       readouts,
       warnings: designWarnings(p, sources, segments, readouts),
     }
-  }, [layout, sources, p.calibrated, segments, p.tv, p.listener, p.heading, p.rotation, p.ceiling, p.ear, p.placements])
+  }, [layout, sources, p.mode, p.calibrated, segments, p.tv, p.listener, p.heading, p.rotation, p.ceiling, p.ear, p.placements])
 
   if (!layout || !result) {
     return (
@@ -227,16 +240,16 @@ export function DesignResults() {
   return (
     <Stack gap={28}>
       <Seats layout={layout} sources={sources} segments={segments} />
-      <CoverageSection layout={layout} />
+      {p.mode === 'film' && <CoverageSection layout={layout} />}
 
-      <Section title="Najdokładniejszy obraz dźwięku">
+      <Section title={p.mode === 'stereo' ? 'Najdokładniejsza scena' : 'Najdokładniejszy obraz dźwięku'}>
         {result.grid.validWidth > 0 ? (
           <>
             <div className="figure">
               <span className="figure-value num">{num(result.grid.validWidth, 1)} × {num(result.grid.validDepth, 1)} m</span>
               <span className="figure-unit num">{num(result.grid.validArea, 1)} m²</span>
             </div>
-            <Text size="sm" c="dimmed">Szerokość i głębokość obszaru w obwódce na planie. Tu kierunki dźwięków są najbliższe zamierzonym. {hasCenter(layout) ? 'Poza nim nadal słychać dźwięk przestrzenny.' : 'Bez głośnika centralnego to wąski pas na osi. Symulowany dźwięk przestrzenny też działa głównie tutaj.'}</Text>
+            <Text size="sm" c="dimmed">{p.mode === 'stereo' ? 'Szerokość i głębokość obszaru w obwódce na planie. Tu wokal i instrumenty słychać najbliżej miejsc, w których umieszczono je w nagraniu. Dalej od osi wokal stopniowo przesuwa się do bliższego głośnika.' : `Szerokość i głębokość obszaru w obwódce na planie. Tu kierunki dźwięków są najbliższe zamierzonym. ${hasCenter(layout) ? 'Poza nim nadal słychać dźwięk przestrzenny.' : 'Bez głośnika centralnego to wąski pas na osi. Symulowany dźwięk przestrzenny też działa głównie tutaj.'}`}</Text>
           </>
         ) : (
           <Text size="sm">{find(result.warnings, 'center-off-axis')
@@ -327,7 +340,9 @@ function Notes({ warnings }: { warnings: Warning[] }) {
   const near = find(warnings, 'near-wall')
   const listener = find(warnings, 'listener-near-wall')
   const misaligned = find(warnings, 'tops-misaligned')
-  const any = offTv || center || low || wide || ceiling || nearSeat || high || behind || near || listener || misaligned
+  const angle = find(warnings, 'stereo-angle')
+  const uneven = find(warnings, 'stereo-asymmetry')
+  const any = angle || uneven || offTv || center || low || wide || ceiling || nearSeat || high || behind || near || listener || misaligned
   return (
     <Section title="Uwagi">
       {!any && !p.walls.length && (
@@ -340,6 +355,16 @@ function Notes({ warnings }: { warnings: Warning[] }) {
         {behind && (
           <Note tone="error" action={<Button size="compact-sm" variant="light" color="red" mt={6} onClick={p.fitSpeakers}>Dosuń do ścian</Button>}>
             Za ścianą: {behind.speakers.join(', ')}.
+          </Note>
+        )}
+        {angle && (
+          <Note tone="info">
+            L i R stoją pod kątem {num(angle.deg, 0)}° do siebie. Do muzyki normy zalecają 60°, czyli po 30° na stronę. To nadal zakres Dolby. Do filmu lepiej, gdy stoją blisko krawędzi ekranu, więc wybierz, co ważniejsze.
+          </Note>
+        )}
+        {uneven && (
+          <Note tone="info">
+            L ma do ściany bocznej {num(uneven.left)} m, a R {num(uneven.right)} m. Odbicia są wtedy nierówne i mogą przesuwać scenę. Ocena tego nie liczy.
           </Note>
         )}
         {offTv && (

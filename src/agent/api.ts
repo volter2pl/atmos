@@ -1,8 +1,8 @@
 import { heightAboveEars, localToPlan, placementToLocal, planToLocal, toDeg, toRad, type Point } from '../acoustics/geometry'
 import { AREAS, coverageOf, hasCenter, rp22Text } from '../acoustics/coverage'
-import { getLayout, LAYOUTS, type Layout, type SpeakerDef } from '../acoustics/layouts'
+import { getLayout, LAYOUTS, MODES, playing, plays, type Layout, type Mode, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
-import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
+import { NAME_LENGTH, PART_NAME, personName, ratingOf, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
 import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
 import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
@@ -24,7 +24,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.4.0'
+export const API_VERSION = '2.5.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -108,10 +108,11 @@ const partOut = (id: PartId, part: Part) => ({
   name: PART_NAME[id],
   level: part.level,
   value: r(part.value, 2),
-  unit: id === 'dialog' ? 'deg' : 'dB',
+  unit: id === 'dialog' || id === 'stage' ? 'deg' : 'dB',
   ...(part.loudest ? { loudest: part.loudest.id } : {}),
   ...(part.speaker ? { speaker: part.speaker.id } : {}),
   ...(part.issue ? { issue: part.issue } : {}),
+  ...(part.width !== undefined ? { widthDeg: r(part.width, 1) } : {}),
   ...(part.phantom ? { phantom: true } : {}),
   ...(part.collapsed ? { collapsed: true } : {}),
 })
@@ -126,7 +127,7 @@ const systemOut = (layout: Layout) => {
 }
 const qualityOut = (q: Quality) => ({
   level: q.level,
-  rating: LEVEL_NAME[q.level],
+  rating: ratingOf(q),
   weakest: weakestPart(q),
   parts: Object.fromEntries(Object.entries(q.parts).map(([id, part]) => [id, partOut(id as PartId, part!)])),
   reason: reason(q),
@@ -158,6 +159,10 @@ const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
     `${w.speakers.join(', ')}: ${r(w.distance, 2)} m od miejsca; Dolby: co najmniej ${ENABLED.listenerMin} m, najlepiej ${ENABLED.listenerIdeal} m lub więcej.`,
   'enabled-too-high': (w: { speakers: string[]; maxHeight: number }) =>
     `${w.speakers.join(', ')}: przetwornik wyżej niż połowa ściany (${r(w.maxHeight, 2)} m); Dolby odradza. Popraw: atmos.speakers.height(...).`,
+  'stereo-angle': (w: { deg: number }) =>
+    `L i R stoją pod kątem ${r(w.deg, 0)}° do siebie; do muzyki normy (RP22, EBU, ITU) zalecają 60°. Popraw: atmos.speakers.move('L', {azimuth: 30}) – to nadal zakres Dolby. Głośniki służą też do filmu, więc sprawdź ocenę w obu trybach.`,
+  'stereo-asymmetry': (w: { left: number; right: number }) =>
+    `L ma do ściany bocznej ${r(w.left, 2)} m, a R ${r(w.right, 2)} m; nierówne odbicia mogą przesuwać scenę. Ocena tego nie liczy.`,
 }
 const warningOut = (w: Warning) => {
   const { code, ...rest } = w
@@ -190,6 +195,7 @@ function speakersOut() {
           host: ro.def.kind === 'reflected' ? ro.def.host : null,
         },
       } : {}),
+      plays: plays(ro.def.id, p.mode),
       behindWall: isBlocked(src.pos, d.segments),
       walls: wallDistances(src.pos, d.segments).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) })),
     }
@@ -218,6 +224,7 @@ function evaluation(p: Project) {
     sweetSpot: { width: r(d.grid.validWidth, 2), depth: r(d.grid.validDepth, 2), area: r(d.grid.validArea, 2) },
     warnings: d.warnings.map(warningOut),
     system: systemOut(d.layout),
+    mode: p.mode,
   }
 }
 
@@ -334,7 +341,7 @@ function furnitureOut() {
 
 const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated'] as const
 type OptionKey = (typeof OPTION_KEYS)[number]
-const options = () => Object.fromEntries(OPTION_KEYS.map((k) => [k, S()[k]])) as Record<OptionKey, boolean>
+const options = () => ({ ...(Object.fromEntries(OPTION_KEYS.map((k) => [k, S()[k]])) as Record<OptionKey, boolean>), mode: S().mode })
 
 function measuresOut() {
   const p = S()
@@ -398,7 +405,8 @@ function asciiMap(opts: unknown) {
   const sources = sourcesOf(p)
   const segments = wallSegments(p)
   const tv = tvLocal(p)
-  const grid = computeGrid(layout, sources, p.calibrated, visibleFrom(segments), tv, step)
+  const on = playing(layout, sources, p.mode)
+  const grid = computeGrid(on.layout, on.sources, p.calibrated, visibleFrom(segments), tv, step)
   const scale = needScale(p)
   const heading = systemHeading(p)
   const people = p.people.map((x) => ({ x, at: planToLocal(x.at, p.listener!, heading, scale) }))
@@ -660,7 +668,7 @@ export function createApi(env: Env) {
       })
     })
   }, 'summary mówi, jak dobrze każdy układ gra W SWOJEJ skali: 4 w układzie 2.1 i 4 w 5.1.4 to nie to samo. Układy między sobą porównuj polem system (coverage: front, around, above, grade 0–2; rp22Level), a dopiero podobne przez summary. ' +
-    'Ustawienie zalecane = kąty idealne, równe odległości (jak do telewizora), dosunięte do ścian. Ręczne poprawki mogą dać wynik lepszy niż tu.')
+    'Ustawienie zalecane = kąty idealne, równe odległości (jak do telewizora), dosunięte do ścian. Ręczne poprawki mogą dać wynik lepszy niż tu. Oceny są dla trybu projektu (options mode); w trybie stereo wszystkie układy grają tylko L i R, więc wypadają podobnie.')
   def('layout.select', '(id)', 'Wybiera układ i ustawia głośniki w pozycji zalecanej (dosuniętej do ścian).', change((id: string) => {
     const p = S()
     needListener(p)
@@ -707,10 +715,14 @@ export function createApi(env: Env) {
   def('speakers.reset', '()', 'Przywraca ustawienie zalecane.', change(() => { needLayout(S()); S().resetSpeakers(); return speakersOut() }))
   def('speakers.fit', '()', 'Dosuwa głośniki do ścian bez wychodzenia poza kąty Dolby.', change(() => { needLayout(S()); S().fitSpeakers(); return speakersOut() }))
   def('options.get', '()', 'Opcje projektu.', options)
-  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?, enabledIntegrated?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
+  def('options.set', '({symmetric?, calibrated?, tvFollows?, showMeasures?, showPeople?, enabledIntegrated?, mode?})', 'Zmienia opcje projektu.', change((o: Record<string, unknown>) => {
     if (!isObj(o)) fail('options.set: podaj obiekt.')
     for (const [k, v] of Object.entries(o)) {
-      if (!(OPTION_KEYS as readonly string[]).includes(k)) fail(`Nieznana opcja "${k}". Opcje: ${OPTION_KEYS.join(', ')}.`)
+      if (k === 'mode') {
+        if (!MODES.includes(v as Mode)) fail(`Opcja mode: podaj ${MODES.map((m) => `'${m}'`).join(' albo ')}.`)
+        continue
+      }
+      if (!(OPTION_KEYS as readonly string[]).includes(k)) fail(`Nieznana opcja "${k}". Opcje: ${OPTION_KEYS.join(', ')}, mode.`)
       if (typeof v !== 'boolean') fail(`Opcja ${k}: podaj true albo false.`)
     }
     const { enabledIntegrated, ...rest } = o
@@ -718,7 +730,8 @@ export function createApi(env: Env) {
     if (typeof enabledIntegrated === 'boolean') S().setEnabledIntegrated(enabledIntegrated)
     return options()
   }), 'symmetric: ruchy lustrzane L–P; calibrated: amplituner wyrównał czas i poziom w głównym miejscu (wpływa na oceny); tvFollows: listener.move przesuwa też telewizor; ' +
-    'enabledIntegrated (domyślnie true): przetworniki Atmos Enabled wbudowane w głośniki – stoją na nich i nie da się ich odsunąć; false = moduły nakładane, które speakers.move przesuwa do 0,9 m od głośnika.')
+    'enabledIntegrated (domyślnie true): przetworniki Atmos Enabled wbudowane w głośniki – stoją na nich i nie da się ich odsunąć; false = moduły nakładane, które speakers.move przesuwa do 0,9 m od głośnika; ' +
+    "mode: 'film' (domyślnie; filmy i gry, wszystkie głośniki, liczy się ekran) albo 'stereo' (muzyka; grają tylko L, R i SW, ocena sceny między L i R). Zmienia oceny, mapę i uwagi, nie pozycje głośników.")
 
   // --- osoby ---
   section = 'osoby'
@@ -786,7 +799,8 @@ export function createApi(env: Env) {
     const at = planToLocal(toPx(v), needListener(p), systemHeading(p), needScale(p))
     const segments = wallSegments(p)
     const blocked = isBlocked(at, segments)
-    const q = createEvaluator(layout, sourcesOf(p), p.calibrated, tvLocal(p))(at.fwd, at.right)
+    const on = playing(layout, sourcesOf(p), p.mode)
+    const q = createEvaluator(on.layout, on.sources, p.calibrated, tvLocal(p))(at.fwd, at.right)
     return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)) }
   })
   def('map', '({step?})', 'Mapa ocen jako tekst (cyfry 1–4) ze ścianami, głośnikami i osobami; step 0,05–1 m, domyślnie 0,25.', asciiMap)

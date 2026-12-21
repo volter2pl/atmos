@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import {
   defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, toRad, wrapDeg, type Placements, type Point,
 } from './acoustics/geometry'
-import { getLayout } from './acoustics/layouts'
+import { getLayout, type Mode } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
 import { headingError, rotateHeading, toSources, type Source } from './acoustics/model'
 import { FURNITURE_MAX, FURNITURE_MIN, FURNITURE_NEW, MAX_FURNITURE, resizeFurniture, type Furniture } from './furniture'
@@ -39,6 +39,8 @@ export interface Project {
   /** Przesuwanie miejsca odsłuchu przesuwa też telewizor */
   tvFollows: boolean
   calibrated: boolean
+  /** Film i gry albo muzyka stereo: które głośniki grają i co oceniamy; nie przesuwa głośników */
+  mode: Mode
   /** Atmos Enabled wbudowane w głośniki: przetwornik zawsze na swoim głośniku; wyłączone = moduły nakładane, do 0,9 m obok */
   enabledIntegrated: boolean
   measures: Measure[]
@@ -71,7 +73,7 @@ interface Ui {
 export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
-  symmetric: true, tvFollows: false, calibrated: true, enabledIntegrated: true,
+  symmetric: true, tvFollows: false, calibrated: true, mode: 'film', enabledIntegrated: true,
   measures: [], showMeasures: true, showPeople: true, walls: [], furniture: [], people: [], viewRotation: 0,
 }
 const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null, hoverFurniture: null, movingFurniture: false } satisfies Partial<Ui>

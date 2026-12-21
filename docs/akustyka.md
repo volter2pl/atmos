@@ -2,6 +2,8 @@
 
 Program pomaga ustawić głośniki względem kanapy. Nie zastępuje pomiaru mikrofonem.
 
+To opis techniczny. Prostszy, z przykładem do policzenia i listą ograniczeń: [Jak oceniamy „Film i gry”](film-i-gry.md).
+
 ## 1. Zgodność z Dolby (geometria)
 
 Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_overhead_speakers_setup.pdf`, `5_1_4_atmos_enabled_speaker_setup.pdf`, `2_1_virtual_speakers.pdf`) i są zapisane w `src/acoustics/layouts.ts`.
@@ -59,7 +61,7 @@ Powyżej ostatniego progu głośników: **dominuje bliski głośnik**.
 
 **„Bardzo dobrze” nie oznacza zgodności z RP22.** Standard ma 21 parametrów, a układy 5.1.2 i 5.1.4 nie spełniają niektórych z nich nawet w środku, np. kąta między surroundami. Bierzemy z niego tylko progi różnic poziomów.
 
-**Porównanie z testami odsłuchowymi.** W [Peters i in. 2013][peters] (5.0, promień 4,2 m) miejsce 1,3 m w bok dostało średnio 82 punkty na 100, a 2,6 m w bok 56. Nasz model daje tam „dobrze” i „dominuje bliski głośnik”. W [Conetta i in. 2014][conetta] (5.0, promień 2 m) przesunięcie o 1 m obniżyło ocenę o maksymalnie 30%, u nas „słabiej”. To głównie muzyka, bez obrazu i sufitu, więc nie jest to walidacja. Przesunięcia w przód i w tył model opisuje słabo.
+**Porównanie z testami odsłuchowymi.** W [Peters i in. 2013][peters] (5.0, promień 4,2 m) miejsce 1,3 m w bok dostało średnio 82 punkty na 100, a 2,6 m w bok 56. Nasz model daje tam „dobrze” i „dominuje bliski głośnik”. W [Conetta i in. 2014][conetta] (5.0, promień 2 m) przesunięcie o 1 m obniżyło ocenę o maksymalnie 30%, a nasz model daje „dominuje bliski głośnik” (różnica surroundów 8,5 dB i surround słyszany z przodu), jest więc surowszy od słuchaczy. To głównie muzyka, bez obrazu i sufitu, więc nie jest to walidacja. Przesunięcia w przód i w tył model opisuje słabo.
 
 **Kilka osób.** Każde miejsce oceniamy osobno i pokazujemy od najsłabszego. Nie liczymy średniej, bo ukrywałaby złe miejsce. Podpowiedź powstaje przez sprawdzenie zmiany w tym samym modelu: kalibracja, odsunięcie surroundów (o ile nie wyjdą za ścianę), a na końcu przesunięcie miejsca.
 
@@ -199,7 +201,40 @@ RP22 stosuje próg 80° do sąsiednich surroundów. Użycie go dla całego kręg
 
 **Głośniki boczne** nie mają osobnej kategorii, ale zmniejszają największą przerwę. Bez dodatkowych surroundów żaden układ nie osiąga „wokół: w pełni”.
 
-## 6. Czego model nie obejmuje
+## 6. Tryb „Muzyka stereo”
+
+Części 2–5 opisują tryb „Film i gry”. W trybie „Muzyka stereo” grają tylko L, R i subwoofer, tak jak w trybie Stereo amplitunera, także w większym układzie. Pozostałe głośniki są na planie wyszarzone, a mapa ma kolor „tylko przód”. Tryb zmienia ocenę, a nie ustawienie głośników. Dla dwukanałowego sygnału analogowego i PCM (np. CD) Denon ma domyślnie właśnie Stereo; Dolby Surround, DTS Neural:X, Auro-Matic i Multi Ch Stereo trzeba wybrać ([instrukcja AVR-X3900H][denon-x39], tabela „Types of input signals, and corresponding sound modes”). Dwukanałowy Dolby Digital, Dolby Digital Plus i TrueHD domyślnie rozkłada Dolby Surround. Upmixu (rozkładania stereo na wszystkie głośniki) nie liczymy, bo zależy od algorytmu. Kod: `playing` w `src/acoustics/layouts.ts`.
+
+### Część „Scena stereo”
+
+Zastępuje „Dialogi przy ekranie”. Punktem odniesienia jest środek między kierunkami na L i R, widziany z danego miejsca, a nie ekran. Przesunięcie wokalu liczymy wzorem z części 4.
+
+| Poziom | Warunek | Pasmo przy L/R w 3 m | Podstawa |
+|---|---|---|---|
+| Wokal pośrodku (4) | ≤ 1/3 drogi od środka do głośnika | ok. ±10 cm (52°), ±8 cm (60°) | rozmycie lokalizacji 10° przy zalecanej scenie 60° (2 × 30°); użycie jako progu to **założenie** |
+| Wokal trochę z boku (3) | ≤ 75% drogi do głośnika | ok. ±21 cm (52°), ±19 cm (60°) | granica liniowości u [Witteka i Theilego][wittek]; jako próg jakości to **założenie** |
+| Wokal przy bliższym głośniku (2) | > 75%; od 100% wokal tylko z jednego głośnika | dalej | **założenie**, tak samo jak dla 2.1 w filmie |
+
+Oba progi są w tej samej mierze, ułamku drogi do głośnika, więc strefy tworzą lejek i zachowują proporcje w każdej odległości. Linia najdokładniejszej sceny używa tego samego progu 1/3 (w filmie zostaje 10°).
+
+Najniższy poziom, „Dominuje bliski głośnik”, daje dopiero część „Dźwięk z przodu” (różnica L–R ponad 6 dB). Tylko on znaczy „lepiej tu nie siadać”. Pozostałe mówią, gdzie słychać wokal, a nie czy muzyka brzmi dobrze, dlatego mają inne nazwy niż w filmie.
+
+**Kierunek głowy.** Model go nie zakłada: różnica dróg z L i R do głowy zależy od miejsca, a nie od tego, w którą stronę patrzysz, a kąt liczymy od środka sceny widzianego z tego miejsca. Dalej od głośników to samo odsunięcie w bok daje mniejszą różnicę czasu (≈ 2·x·sin(połowa kąta)/c), więc pas się rozszerza. Różnica poziomów jest z daleka mała i sama byłaby prawie niezauważalna; o położeniu wokalu decyduje czas. Pogłosu nie liczymy, a daleko od głośników w żywym pokoju rozmywa on scenę wszędzie, także na osi. Progów 11° i 20° (Komiyama) nie używamy, bo dotyczą zgodności mowy z obrazem. **Badania, które mówi, jakie przesunięcie wokalu słuchacze akceptują bez obrazu, nie znaleźliśmy.**
+
+**Szerokość sceny.** [RP22][rp22] (5.5.1), [EBU Tech 3276][ebu] i [ITU-R BS.1116-3][bs1116] zalecają 60°. Zależności jakości od kąta nie znaleźliśmy, więc kąt w głównym miejscu daje tylko uwagę `stereo-angle` (poniżej 57°, tolerancja to założenie). Ustawienie 2 × 30° mieści się w zakresie Dolby. BS.1116-3 dopuszcza odległość słuchacza do 1,7 rozstawu głośników, czyli `2·asin(1/3,4)` ≈ 34°. Poniżej opis miejsca mówi, że scena jest wąska, ale poziomu to nie zmienia.
+
+**Dlaczego pas jest węższy niż 0,7 m z normy.** BS.1116-3 podaje, że zalecany obszar odsłuchu *nie powinien przekraczać* promienia 0,7 m, i każe osobno badać wpływ miejsc poza środkiem. To granica obszaru testów, a nie obietnica tej samej sceny. [De Sena i in.][taslp] wyliczają, że przy 60° wokal przechodzi całkiem do głośnika 34 cm od osi (1 ms), a niepewność lokalizacji rośnie już przy 10 cm. U nas wychodzi 25 cm, bo dodajemy wpływ poziomu. Autorzy zaznaczają, że pogorszenie jest stopniowe.
+
+### Czego nie liczymy, a o czym uprzedzamy
+
+- **Ściany.** EBU i ITU wymagają odbić słabszych o co najmniej 10 dB (1–8 kHz, do 15 ms) i symetrii pokoju. Poziomu odbić nie da się policzyć bez pochłaniania ścian i kierunkowości głośników. Z rzutu sprawdzamy tylko odstęp 1 m (`near-wall`) i różnicę odległości L i R od ścian bocznych ponad 0,5 m (`stereo-asymmetry`; próg to założenie).
+- **Bas.** W trybie Stereo gra też podłączony subwoofer ([Denon AVR-X1800H][denon]), ale przy przednich „Full Range” i ustawieniu „LFE” może milczeć.
+- **Skręcenie głośników.** Mogłoby wyrównywać poziomy z boku, ale decyduje czas dotarcia. W próbnym rachunku (spadek 3–12 dB przy 60° od osi, L/R w 3 m, 60°) pas poszerzał się tylko o 1–5 cm. Wynik zależy od głośnika, więc go nie pokazujemy. Pracy Aartsa (AES 94, 1993) o głośnikach projektowanych pod ten efekt nie czytaliśmy.
+- **Kalibracja w trybach Direct.** Yamaha R-N1000A w Pure Direct [wyłącza ustawienia YPAO][yamaha]. Denon AVR-X1800H w Direct i Pure Direct [nie pozwala ustawić MultEQ][denon-direct]; o odległościach i poziomach sprawdzone strony instrukcji nie mówią. Dlatego „Amplituner skalibrowany” zostaje opcją użytkownika.
+
+Źródła tej części czytaliśmy we fragmentach pełnych tekstów, nie w streszczeniach.
+
+## 7. Czego model nie obejmuje
 
 Odbić (poza odbiciem od sufitu dla Atmos Enabled), pogłosu, basu i rezonansów pomieszczenia, kierunkowości konkretnych głośników, przeszkód ani treści filmu. Bas może różnić się między miejscami o ponad 20 dB (RP22, rozdz. 7), a kalibracja z wielu pozycji tego nie wyrówna ([Toole 2015][toole]).
 
@@ -258,4 +293,8 @@ Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu
 [pat440]: https://patents.google.com/patent/US9648440B2/en
 [wallis]: https://www.researchgate.net/publication/309470501_Vertical_Stereophonic_Localization_in_the_Presence_of_Interchannel_Crosstalk_the_Analysis_of_Frequency-Dependent_Localization_Thresholds
 [lee2011]: https://www.researchgate.net/publication/287642316_The_relationship_between_interchannel_time_and_level_differences_in_vertical_sound_localisation_and_masking
+[denon]: https://manuals.denon.com/AVRX1800H/EU/EN/DRDZSYyrtgycpw.php
+[denon-x39]: https://www.denon.com/on/demandware.static/-/Library-Sites-denon_northamerica_shared/default/dw63870764/downloads/AVR-X3900H_NA_ENG_MANUAL.pdf
+[denon-direct]: https://manuals.denon.com/AVRX1800H/EU/EN/GFNFSYuttunruh.php
+[yamaha]: https://manual.yamaha.com/av/22/rn1000a/en-US/8393113355.html
 [ege]: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5989261/
