@@ -227,6 +227,19 @@ describe('kontrakt API agentów', () => {
     expect(() => atmos.speakers.height(1.3)).toThrow(/nie ma głośników Atmos Enabled/)
   })
 
+  it('layout.select domyślnie ustawia zalecane pozycje, a z keep zachowuje ustawienie', () => {
+    const ls = () => atmos.speakers.list().find((s: { id: string }) => s.id === 'Ls').placement
+    atmos.layout.select('5.1.4')
+    const ideal = ls()
+    atmos.speakers.move('Ls', { azimuth: 112, distance: 2 })
+    const moved = ls()
+    atmos.layout.select('5.1.2', { keep: true })
+    expect(ls()).toEqual(moved)
+    atmos.layout.select('5.1.4')
+    expect(ls()).toEqual(ideal)
+    expect(() => atmos.layout.select('5.1.4', { keep: 1 })).toThrow(/keep/)
+  })
+
   it('obsługuje układ hybrydowy: sufitowe z przodu, Atmos Enabled z tyłu', () => {
     const id = '5.1.4-hybrid-rear-enabled'
     const list = atmos.layout.select(id)

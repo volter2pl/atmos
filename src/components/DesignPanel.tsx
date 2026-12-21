@@ -33,7 +33,7 @@ export function DesignConfig() {
     <Stack gap={28}>
       <Section title="System">
         <div className="layouts" role="radiogroup" aria-label="System głośników">
-          {TILES.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
+          {TILES.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.switchLayout(l.id)} />)}
         </div>
       </Section>
       {layout && (

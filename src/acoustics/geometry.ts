@@ -254,6 +254,68 @@ export function defaultPlacements(layout: Layout, distance: number): Placements 
   return out
 }
 
+/**
+ * Odkłada ustawienie głośników przy zmianie układu, żeby wróciły na miejsce razem ze swoim systemem.
+ * Moduły Atmos Enabled zapisujemy względem głośnika, na którym stoją: mógł się w międzyczasie przesunąć.
+ */
+export function parkPlacements(layout: Layout, placements: Placements, parked: Placements, h: number): Placements {
+  const out = { ...parked }
+  for (const def of layout.speakers) {
+    const p = placements[def.id]
+    if (!p) continue
+    if (def.kind !== 'reflected' || p.kind !== 'reflected') { out[def.id] = p; continue }
+    const host = placementToLocal(placements[def.host], h)
+    out[def.id] = { ...p, fwd: p.fwd - host.fwd, right: p.right - host.right }
+  }
+  return out
+}
+
+/**
+ * Ustawienie po zmianie układu. Głośniki, które są w obu układach, zostają na miejscu; te, które już kiedyś stały
+ * (parked z parkPlacements), wracają tam; pozostałe (`added`) biorą ustawienie zalecane `fresh`, a nowe sufitowe przesuwają się
+ * w bok razem z L/R i przy symetrii trzymają linię sufitowych, które zostały.
+ */
+export function carryPlacements(
+  layout: Layout, current: Placements, parked: Placements, fresh: Placements, h: number, symmetric: boolean,
+): { placements: Placements; added: string[] } {
+  const out: Placements = {}
+  const added: string[] = []
+  const right = (p: Placements, id: string) => (p[id] ? placementToLocal(p[id], h).right : 0)
+  /** Ten sam głośnik może mieć w innym układzie inny zakres kątów. */
+  const allowed = (def: SpeakerDef, p: Placement): Placement => {
+    const at = placementToLocal(p, h)
+    const next = constrain(def, at.fwd, at.right, h)
+    const to = placementToLocal(next, h)
+    return Math.hypot(to.fwd - at.fwd, to.right - at.right) < 1e-6 ? p : next
+  }
+  for (const def of layout.speakers) {
+    if (def.kind === 'reflected') continue
+    const p = current[def.id] ?? parked[def.id]
+    if (p?.kind === def.kind) { out[def.id] = allowed(def, p); continue }
+    added.push(def.id)
+    out[def.id] = fresh[def.id]
+  }
+  const tops = layout.speakers.filter((s) => s.kind === 'top')
+  const line = tops.map((s) => current[s.id]).find((p) => p?.kind === 'top')
+  for (const s of tops) {
+    const p = out[s.id]
+    if (p.kind !== 'top') continue
+    const front = s.side < 0 ? 'L' : 'R'
+    if (symmetric && line?.kind === 'top') out[s.id] = { ...p, lateral: s.side * Math.abs(line.lateral) }
+    else if (added.includes(s.id)) out[s.id] = { ...p, lateral: s.side * Math.max(MIN_LATERAL, s.side * (p.lateral + right(out, front) - right(fresh, front))) }
+  }
+  const module = Object.values({ ...parked, ...current }).find((p) => p.kind === 'reflected')
+  for (const def of layout.speakers) {
+    if (def.kind !== 'reflected') continue
+    const [now, saved] = [current[def.id], parked[def.id]]
+    if (now?.kind === 'reflected') { out[def.id] = now; continue }
+    const host = placementToLocal(out[def.host], h)
+    if (saved?.kind === 'reflected') out[def.id] = constrainReflected(out[def.host], host.fwd + saved.fwd, host.right + saved.right, saved.up, h)
+    else out[def.id] = { kind: 'reflected', fwd: host.fwd, right: host.right, up: module?.kind === 'reflected' ? module.up : 0 }
+  }
+  return { placements: out, added }
+}
+
 /** Plan ma oś y w dół; heading = kąt kierunku patrzenia w układzie planu [rad]. */
 export function localToPlan(l: { fwd: number; right: number }, origin: Point, heading: number, pxPerM: number): Point {
   const c = Math.cos(heading)

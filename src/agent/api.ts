@@ -697,15 +697,18 @@ export function createApi(env: Env) {
     })
   }, 'summary mówi, jak dobrze każdy układ gra W SWOJEJ skali: 4 w układzie 2.1 i 4 w 5.1.4 to nie to samo. Układy między sobą porównuj polem system (coverage: front, around, above, grade 0–2; rp22Level), a dopiero podobne przez summary. ' +
     'Ustawienie zalecane = kąty idealne, równe odległości (jak do telewizora), dosunięte do ścian. Ręczne poprawki mogą dać wynik lepszy niż tu. Oceny są dla trybu projektu (options mode); w trybie stereo wszystkie układy grają tylko L i R, więc wypadają podobnie.')
-  def('layout.select', '(id)', 'Wybiera układ i ustawia głośniki w pozycji zalecanej (dosuniętej do ścian).', change((id: string) => {
+  def('layout.select', '(id, {keep?})', 'Wybiera układ i ustawia głośniki w pozycji zalecanej (dosuniętej do ścian); {keep: true} zachowuje ich ustawienie.', change((id: string, o?: { keep?: unknown }) => {
     const p = S()
     needListener(p)
     needScale(p)
     const layout = getLayout(id) ?? fail(`Nieznany układ "${id}". Dostępne: ${LAYOUTS.map((l) => l.id).join(', ')}.`)
-    S().selectLayout(layout.id)
+    if (o?.keep !== undefined && typeof o.keep !== 'boolean') fail('layout.select: keep to true albo false.')
+    if (o?.keep) S().switchLayout(layout.id)
+    else S().selectLayout(layout.id)
     showDesign()
     return speakersOut()
-  }))
+  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu, ' +
+    'te z wcześniej wybranego układu wracają tam, gdzie stały, a pozycję zalecaną dostają tylko nowe. Pamięć o nieobecnych głośnikach nie zapisuje się w pliku i znika po speakers.reset oraz po wyborze bez keep.')
   def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')
     if (o?.tv !== undefined && typeof o.tv !== 'boolean') fail('layout.rotate: tv to true albo false.')
