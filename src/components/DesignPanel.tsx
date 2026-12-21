@@ -31,6 +31,13 @@ export function DesignConfig() {
           {LAYOUTS.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
         </div>
       </Section>
+      <Section title="Meble">
+        <Switch
+          label="Przesuwaj meble" disabled={!p.furniture.length} checked={p.movingFurniture}
+          description={p.furniture.length ? 'Głośniki są wtedy zablokowane. Kształt mebla zmienisz w kroku Pokój.' : 'Meble dodasz w kroku Pokój.'}
+          onChange={(e) => p.patch({ movingFurniture: e.currentTarget.checked, measuring: false, hoverFurniture: null })}
+        />
+      </Section>
       {layout && (
         <>
           <Section title="Ustawienie">
@@ -179,7 +186,7 @@ function Measures() {
         )}
         <Button
           variant={p.measuring ? 'filled' : 'default'} color={p.measuring ? 'violet' : undefined} leftSection={<IconRuler2 size={17} />}
-          onClick={() => p.patch({ measuring: !p.measuring, showMeasures: true })}
+          onClick={() => p.patch({ measuring: !p.measuring, showMeasures: true, movingFurniture: false })}
         >{p.measuring ? 'Zakończ mierzenie' : 'Dodaj miarkę'}</Button>
       </Stack>
     </Section>

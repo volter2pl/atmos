@@ -15,7 +15,7 @@ export const TOPICS: Record<string, string> = {
 7. atmos.map()               – szybki podgląd mapy ocen jako tekst.
 8. atmos.project.save()      – oddaj operatorowi plik projektu z wynikiem.
 
-Czego API nie wie: gdzie są meble, drzwi i okna, jeśli nie ma ich na ścianach; jakie głośniki operator ma lub chce kupić.
+Czego API nie wie: gdzie są drzwi i okna, jeśli nie ma ich na ścianach; gdzie stoją meble, których operator nie dodał (state().furniture); jakie głośniki operator ma lub chce kupić.
 Dopytaj operatora, zanim zaproponujesz miejsce, którego nie widać w danych (np. ściana za kanapą bez zaznaczenia).
 Plan możesz obejrzeć: w przeglądarce zrzutem ekranu, w Node przez atmos.plan.save('plan.png').`,
 

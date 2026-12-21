@@ -6,7 +6,8 @@ import {
 import { getLayout } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
 import { headingError, rotateHeading, toSources, type Source } from './acoustics/model'
-import { fitToWalls, isBlocked, moveWallSegment, toSegments, type Segment, type Wall } from './acoustics/walls'
+import { FURNITURE_MAX, FURNITURE_MIN, FURNITURE_NEW, MAX_FURNITURE, resizeFurniture, type Furniture } from './furniture'
+import { closedRooms, fitToWalls, isBlocked, moveWallSegment, polygonArea, polygonLabelPoint, toSegments, type Segment, type Wall } from './acoustics/walls'
 import { carryMeasures, createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
 import { BLANK_SCALE, blankPlan } from './blankPlan'
 import type { ImportedPlan } from './planImport'
@@ -45,6 +46,7 @@ export interface Project {
   /** Dodatkowe osoby widoczne na planie */
   showPeople: boolean
   walls: Wall[]
+  furniture: Furniture[]
   /** Dodatkowe osoby; pozycje w px planu, niezależne od głównego miejsca */
   people: Person[]
   /** Obrót widoku rzutu w ćwiartkach (0–3, zgodnie z ruchem wskazówek zegara). Tylko widok: nie zmienia pozycji ani ocen. */
@@ -58,6 +60,10 @@ interface Ui {
   /** Linia ściany w trakcie rysowania */
   activeWall: number | null
   hoverWall: number | null
+  /** Mebel wskazany na planie lub na liście: pokazuje odległości od ścian */
+  hoverFurniture: number | null
+  /** Krok głośników: przeciąganie mebli zamiast głośników */
+  movingFurniture: boolean
   /** Ustawienia z ostatnio wczytanego lub wyeksportowanego pliku, do których można wrócić */
   fileState: Settings | null
 }
@@ -66,9 +72,9 @@ export const initial: Project = {
   step: 'import', plan: null, fileName: '', ceiling: 2.6, ear: 1.2, ruler: null, rulerCm: null,
   tv: null, tvInches: 65, listener: null, heading: 0, rotation: 0, layoutId: null, placements: {},
   symmetric: true, tvFollows: false, calibrated: true, enabledIntegrated: true,
-  measures: [], showMeasures: true, showPeople: true, walls: [], people: [], viewRotation: 0,
+  measures: [], showMeasures: true, showPeople: true, walls: [], furniture: [], people: [], viewRotation: 0,
 }
-const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null } satisfies Partial<Ui>
+const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null, hoverFurniture: null, movingFurniture: false } satisfies Partial<Ui>
 const ui: Ui = { ...transient, fileState: null }
 
 export type Settings = Omit<Project, 'plan'>
@@ -121,6 +127,12 @@ interface Actions {
   removeWall: (id: number) => void
   /** Przesuwa odcinek ściany prostopadle o offset [px]; base = stan sprzed przeciągania */
   moveWall: (id: number, index: number, offset: number, base?: Pick<Project, 'walls' | 'measures'>) => void
+  /** Nowy mebel 1 × 1 m; bez punktu w środku pokoju */
+  addFurniture: (at?: Point) => void
+  updateFurniture: (id: number, f: Partial<Omit<Furniture, 'id'>>) => void
+  /** Wymiary [m]; bok stojący przy ścianie przy niej zostaje */
+  resizeFurniture: (id: number, size: { width?: number; depth?: number }) => void
+  removeFurniture: (id: number) => void
   fitSpeakers: () => void
   addMeasure: (a: Anchor, b: Anchor) => void
   removeMeasure: (id: number) => void
@@ -171,6 +183,15 @@ const fitted = (p: Project) => {
 export function tvLocal(p: Project) {
   const scale = pxPerM(p)
   return p.tv && p.listener && scale ? planToLocal(p.tv, p.listener, systemHeading(p), scale) : null
+}
+/** Środek największego zamkniętego pokoju, a bez niego – narysowanych ścian lub planu. */
+function roomCenter(p: Project): Point {
+  const rooms = closedRooms(p.walls).sort((a, b) => polygonArea(b) - polygonArea(a))
+  if (rooms.length) return polygonLabelPoint(rooms[0])
+  const pts = p.walls.flatMap((w) => w.points)
+  if (!pts.length) return { x: (p.plan?.width ?? 0) / 2, y: (p.plan?.height ?? 0) / 2 }
+  const mid = (vs: number[]) => (Math.min(...vs) + Math.max(...vs)) / 2
+  return { x: mid(pts.map((q) => q.x)), y: mid(pts.map((q) => q.y)) }
 }
 /** Punkty widoczne ze słuchacza – na nich liczymy mapę. */
 export const visibleFrom = (segs: Segment[]) => (fwd: number, right: number) => !isBlocked({ fwd, right }, segs)
@@ -263,6 +284,25 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const walls = moveWallSegment(base.walls, id, index, offset)
     setState({ walls, measures: carryMeasures(base.measures, base.walls, walls) })
   },
+  addFurniture: (at) => {
+    const s = getState()
+    const scale = pxPerM(s)
+    if (!scale || s.furniture.length >= MAX_FURNITURE) return
+    let spot = at ?? roomCenter(s)
+    // Kolejne meble nie wchodzą dokładnie na siebie.
+    while (!at && s.furniture.some((f) => Math.hypot(f.at.x - spot.x, f.at.y - spot.y) < 0.1 * scale)) spot = { x: spot.x + 0.3 * scale, y: spot.y + 0.3 * scale }
+    const id = Math.max(0, ...s.furniture.map((f) => f.id)) + 1
+    setState({ furniture: [...s.furniture, { id, name: '', at: spot, width: FURNITURE_NEW * scale, depth: FURNITURE_NEW * scale }] })
+  },
+  updateFurniture: (id, next) => setState((s) => ({ furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...next } : f)) })),
+  resizeFurniture: (id, size) => {
+    const s = getState()
+    const scale = pxPerM(s)
+    if (!scale) return
+    const px = Object.fromEntries(Object.entries(size).map(([k, v]) => [k, Math.min(FURNITURE_MAX, Math.max(FURNITURE_MIN, v)) * scale]))
+    setState({ furniture: s.furniture.map((f) => (f.id === id ? resizeFurniture(f, px, s.walls, 0.01 * scale) : f)) })
+  },
+  removeFurniture: (id) => setState((s) => ({ furniture: s.furniture.filter((f) => f.id !== id), hoverFurniture: null })),
   fitSpeakers: () => setState((s) => ({ placements: fitted(s) })),
   addMeasure: (a, b) => {
     const s = getState()
@@ -329,7 +369,8 @@ export async function restoreProject() {
       const settings = local && local.planId === planId ? local.settings : { step: 'scale' as Step, ...saved }
       const file = await get<{ planId: string; settings: Settings }>(FILE_STATE_KEY, db).catch(() => undefined)
       const project: Project = { ...initial, ...settings, plan: saved.plan }
-      useProject.setState({ ...project, step: clampStep(project), fileState: file?.planId === planId ? file.settings : null })
+      useProject.setState({ ...project, step: clampStep(project), // Stan zapisany przez starszą wersję nie ma nowszych pól; ich brak to nie zmiana względem pliku.
+        fileState: file?.planId === planId ? { ...settingsOf(initial), ...file.settings } : null })
     }
   } catch (e) {
     console.warn('Nie udało się odczytać zapisanego projektu', e)

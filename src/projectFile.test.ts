@@ -12,6 +12,7 @@ const project: Project = {
   heading: 0.5, rotation: 3, layoutId: '5.1.4', placements: defaultPlacements(getLayout('5.1.4')!, 3.4), symmetric: false, tvFollows: true, showPeople: false, viewRotation: 2,
   walls: [{ id: 2, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }],
   measures: [{ id: 1, a: { speaker: 'L' }, b: { point: { x: 5, y: 0 }, wall: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }, axis: 'wall' }],
+  furniture: [{ id: 1, name: 'Kanapa', at: { x: 500, y: 520 }, width: 220, depth: 90 }],
   people: [{ id: 1, name: 'Ania', at: { x: 420, y: 500 } }, { id: 3, name: '', at: { x: 580, y: 500 } }],
 }
 const edited = async (f: (d: any) => void) => {
@@ -52,6 +53,11 @@ describe('plik projektu', () => {
     })
     expect(p.people).toEqual([{ id: 1, name: 'x'.repeat(30), at: { x: 1, y: 2 } }, { id: 2, name: '', at: { x: 5, y: 6 } }])
     expect((await edited((d) => { d.settings.people = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: '', at: { x: i, y: 0 } })) })).people).toHaveLength(12)
+  })
+  it('otwiera starsze pliki bez mebli i odrzuca błędne meble', async () => {
+    expect((await edited((d) => { delete d.settings.furniture })).furniture).toEqual([])
+    const bad = await edited((d) => { d.settings.furniture.push({ id: 1, at: { x: 1, y: 1 }, width: 5, depth: 5 }, { id: 2, at: { x: 1, y: 1 }, width: -5, depth: 5 }, null) })
+    expect(bad.furniture).toEqual(project.furniture)
   })
   it('nie pozwala wyjść poza kąty Dolby i zastępuje błędne wartości', async () => {
     const p = await edited((d) => {

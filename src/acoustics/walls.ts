@@ -262,8 +262,8 @@ const crossings = (pts: Point[], y: number) => pts.flatMap((p, i) => {
 
 export const insidePolygon = (p: Point, pts: Point[]) => crossings(pts, p.y).filter((x) => x > p.x).length % 2 === 1
 
-/** Miejsce na podpis: środek najszerszego przekroju, więc leży wewnątrz także w pokoju w kształcie L. */
-export function polygonLabelPoint(pts: Point[]): Point {
+/** Miejsce na podpis: środek najszerszego przekroju, więc leży wewnątrz także w pokoju w kształcie L. Zajęte miejsca (`taken`) omija, jeśli się da. */
+export function polygonLabelPoint(pts: Point[], taken: (p: Point) => boolean = () => false): Point {
   const ys = pts.map((p) => p.y)
   const [lo, hi] = [Math.min(...ys), Math.max(...ys)]
   let best = { x: pts[0].x, y: pts[0].y, width: 0 }
@@ -273,6 +273,17 @@ export function polygonLabelPoint(pts: Point[]): Point {
     const xs = crossings(pts, y)
     for (let i = 0; i + 1 < xs.length; i += 2) {
       if (xs[i + 1] - xs[i] > best.width * 1.01) best = { x: (xs[i] + xs[i + 1]) / 2, y, width: xs[i + 1] - xs[i] }
+    }
+  }
+  if (!taken(best)) return { x: best.x, y: best.y }
+  for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    const y = lo + (hi - lo) * f
+    const xs = crossings(pts, y)
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      for (const g of [0.5, 0.25, 0.75]) {
+        const p = { x: xs[i] + (xs[i + 1] - xs[i]) * g, y }
+        if (!taken(p)) return p
+      }
     }
   }
   return { x: best.x, y: best.y }

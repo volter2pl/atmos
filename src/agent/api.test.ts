@@ -17,6 +17,7 @@ const COMMANDS = [
   'plan.load', 'plan.blank', 'plan.info', 'plan.save',
   'room.set', 'scale.set', 'tv.set', 'tv.move', 'tv.size', 'listener.move',
   'walls.list', 'walls.add', 'walls.remove', 'walls.move', 'walls.clear', 'walls.distances',
+  'furniture.list', 'furniture.add', 'furniture.move', 'furniture.resize', 'furniture.rename', 'furniture.remove',
   'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
   'speakers.list', 'speakers.move', 'speakers.place', 'speakers.height', 'speakers.reset', 'speakers.fit',
   'options.get', 'options.set',
@@ -327,5 +328,24 @@ describe('kontrakt API agentów', () => {
     atmos.layout.alignToTv()
     const { deg } = atmos.state().heading
     expect(atmos.tv.move({ x: 4.9, y: 2 }).heading.deg).toBe(deg)
+  })
+
+  it('obsługuje meble i nie zmienia przez nie ocen', () => {
+    atmos.layout.select('5.1.4')
+    const before = atmos.evaluate()
+    const sofa = atmos.furniture.add({ x: 2.5, y: 3.5 }, { name: 'Kanapa', width: 2.2, depth: 1 })
+    expect(sofa).toMatchObject({ id: 1, name: 'Kanapa', at: { x: 2.5, y: 3.5 }, width: 2.2, depth: 1 })
+    expect(sofa.walls).toEqual([{ side: 'left', distance: 1.4 }, { side: 'right', distance: 1.4 }, { side: 'top', distance: 3 }, { side: 'bottom', distance: 0 }])
+    // Kanapa stoi przy dolnej ścianie i przy niej zostaje.
+    expect(atmos.furniture.resize(1, { width: 2, depth: 0.8 })).toMatchObject({ at: { x: 2.5, y: 3.6 }, width: 2, depth: 0.8 })
+    expect(atmos.furniture.add()).toMatchObject({ id: 2, name: 'Mebel 2', at: { x: 2.5, y: 2 }, width: 1, depth: 1 })
+    expect(atmos.furniture.move(2, { x: 1, y: 1 }).at).toMatchObject({ x: 1, y: 1 })
+    expect(atmos.furniture.rename(2, 'Stolik').name).toBe('Stolik')
+    expect(atmos.evaluate()).toEqual(before)
+    expect(atmos.furniture.remove(2)).toHaveLength(1)
+    atmos.undo()
+    expect(atmos.state().furniture).toHaveLength(2)
+    expect(() => atmos.furniture.resize(1, { width: 0 })).toThrow(AtmosError)
+    expect(() => atmos.furniture.move(9, { x: 1, y: 1 })).toThrow(AtmosError)
   })
 })

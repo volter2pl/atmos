@@ -14,11 +14,13 @@ import {
   alignCorner, closedRooms, isBlocked, pointToward, polygonArea, polygonLabelPoint, wallDistances, wallNormal, type Wall,
 } from '../acoustics/walls'
 import { tvWallDistances } from '../analysis'
+import { furnitureGaps, sideLine } from '../furniture'
 import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
 import { LEVEL_COLOR, LEVEL_INK, paintGrid } from '../heatmap'
 import { asOneStep } from '../history'
 import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor, type Measure, type WallLine } from '../measures'
 import { pxPerM as pxPerMOf, sourcesOf, speakerPoints, systemHeading, tvLocal, useProject, visibleFrom, wallSegments } from '../store'
+import { FURNITURE_COLOR, FurnitureShape } from './FurnitureShape'
 import { PartRows } from './Seats'
 
 const INK = '#1a1a19'
@@ -72,7 +74,8 @@ export function PlanCanvas() {
     void createImageBitmap(plan.blob).then((b) => live && setImg(b))
     return () => { live = false }
   }, [plan.blob])
-  useEffect(() => { setPending(null); setTvHover(false); setTyped('') }, [p.step])
+  const { patch } = p
+  useEffect(() => { setPending(null); setTvHover(false); setTyped(''); patch({ movingFurniture: false, hoverFurniture: null }) }, [p.step, patch])
   useEffect(() => {
     if (!p.measuring) return setMeasureStart(null)
     const onKey = (e: KeyboardEvent) => {
@@ -110,7 +113,8 @@ export function PlanCanvas() {
   const pointer = (): Point | null => stageRef.current?.getRelativePointerPosition() ?? null
   const drawing = p.step === 'scale' || p.step === 'tv' || p.step === 'walls'
   const design = p.step === 'design' && layout && p.listener && scale
-  const measuring = Boolean(design) && p.measuring
+  const moving = p.step === 'design' && p.movingFurniture
+  const measuring = Boolean(design) && p.measuring && !moving
   const u = 1 / view.scale // 1 px ekranu w jednostkach planu
   const spk = design ? speakerPoints(p) : {}
   const wallLines = measuring ? p.walls.flatMap((w) => w.points.slice(1).map((q, i): WallLine => [w.points[i], q])) : []
@@ -185,6 +189,8 @@ export function PlanCanvas() {
     const pt = pointer()
     if (!pt) return
     // Klik w ustawiony telewizor lub miejsce to nieudane przeciągnięcie, a nie wskazywanie od nowa.
+    // Mebel nie jest początkiem ściany; w trakcie rysowania linii klik przez niego przechodzi.
+    if (e.target.name() === 'furniture' || e.target.findAncestor('.furniture')) return
     if (p.step === 'tv' && !pending && (e.target.findAncestor('.tv') || e.target.findAncestor('.listener'))) return
     if (measuring) {
       const anchor = pick(pt)
@@ -229,7 +235,7 @@ export function PlanCanvas() {
   )
 
   let probe: Quality | null = null
-  if (design && !measuring && cursor && !dragging && !active && !tvHover && evaluate && grid) {
+  if (design && !measuring && cursor && !dragging && !active && !tvHover && p.hoverFurniture === null && evaluate && grid) {
     const l = planToLocal(cursor, p.listener!, heading, scale)
     const j = Math.round((l.fwd - grid.fwd0) / grid.step)
     const i = Math.round((l.right - grid.right0) / grid.step)
@@ -238,6 +244,14 @@ export function PlanCanvas() {
 
   /** Wymiary od telewizora do ścian: po najechaniu i podczas przeciągania */
   const tvDistances = tvHover && !measuring && !pending && (p.step === 'tv' || p.step === 'design') ? tvWallDistances(p) : []
+  /** Odległości wskazanego mebla od ścian; „0 cm” przy ścianie nic nie mówi */
+  const hovered = scale && (moving || (p.step === 'walls' && !activeWall)) ? p.furniture.find((f) => f.id === p.hoverFurniture) : undefined
+  const furnitureDistances = hovered ? furnitureGaps(hovered, p.walls).filter((g) => g.distance > 0.005 * scale!) : []
+  /** Czy napis z powierzchnią w tym miejscu zachodziłby na mebel */
+  const underFurniture = (q: Point) => {
+    const [w, h] = rot % 180 ? [16 * u, 50 * u] : [50 * u, 16 * u]
+    return p.furniture.some((f) => Math.abs(f.at.x - q.x) < f.width / 2 + w && Math.abs(f.at.y - q.y) < f.depth / 2 + h)
+  }
   const activeDef = layout?.speakers.find((s) => s.id === active)
   const hoverAnchor = measuring && cursor ? pick(cursor) : null
   const snapped = hoverAnchor && 'speaker' in hoverAnchor ? spk[hoverAnchor.speaker] : null
@@ -255,6 +269,7 @@ export function PlanCanvas() {
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0, cursor: drawing || measuring ? 'crosshair' : 'grab' }}>
       {measuring && <Hint>{measureStart ? 'Kliknij koniec miarki. Esc anuluje' : 'Kliknij ścianę lub głośnik, od którego mierzysz. Esc kończy'}</Hint>}
+      {moving && <Hint>Przeciągnij mebel. Kształt zmienisz w kroku Pokój</Hint>}
       {drawing && <Hint>{typed ? typedHint(typed, typedEnd !== null) : hintFor(p.step, pending !== null || Boolean(activeWall), plan.blank, p.step === 'walls' ? p.walls.length > 0 : Boolean(p.tv && p.listener))}</Hint>}
       {width > 0 && height > 0 && (
         <Stage
@@ -307,7 +322,7 @@ export function PlanCanvas() {
                 {p.step === 'walls' && w.points.map((q, i) => <Circle key={i} {...q} radius={4 * u} fill="#fff" stroke={WALL} strokeWidth={2 * u} />)}
               </KGroup>
             ))}
-            {p.step === 'walls' && cursor && wallDrag === null && (() => {
+            {p.step === 'walls' && cursor && wallDrag === null && (activeWall || p.hoverFurniture === null) && (() => {
               const { point: q, guides } = typedEnd ? { point: typedEnd, guides: [] } : wallSnapAt(cursor)
               return (
                 <KGroup listening={false}>
@@ -341,6 +356,15 @@ export function PlanCanvas() {
                 />
               )
             }))}
+            {/* Meble pod głośnikami i telewizorem; przy przesuwaniu mebli reszta planu przepuszcza mysz. */}
+            {scale && p.step !== 'scale' && p.furniture.map((f) => (
+              <FurnitureShape
+                key={`f-${f.id}`} f={f} mode={p.step === 'walls' && !activeWall ? 'edit' : moving ? 'move' : 'ghost'}
+                active={p.hoverFurniture === f.id} walls={p.walls} scale={scale} step={sheetStep ?? 0.01 * scale} u={u} rot={rot} setCursor={setCursorStyle}
+                onHover={(on) => p.patch({ hoverFurniture: on ? f.id : null })}
+                onChange={(next) => p.updateFurniture(f.id, next)} onDragStart={() => asOneStep(() => {})}
+              />
+            ))}
             {p.ruler && (p.step === 'scale') && <Ruler a={p.ruler.a} b={p.ruler.b} u={u} rot={rot} label={p.rulerCm ? `${p.rulerCm} cm` : '?'} />}
             {p.step === 'scale' && pending && preview && <Ruler a={pending} b={preview} u={u} rot={rot} />}
             {p.step === 'tv' && pending && (
@@ -352,9 +376,9 @@ export function PlanCanvas() {
             {p.tv && p.listener && !(p.step === 'tv' && pending) && (p.step === 'tv' || p.step === 'walls' || p.step === 'design') && (
               <Tv
                 at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} rot={rot}
-                draggable={(p.step === 'design' && !measuring) || p.step === 'tv'} onActive={setDragging}
+                draggable={(p.step === 'design' && !measuring && !moving) || p.step === 'tv'} onActive={setDragging}
                 onMove={(tv) => (p.step === 'tv' ? p.moveView({ tv }) : p.patch({ tv }))}
-                hoverable={!measuring && p.step !== 'walls'} onHover={(on) => { if (!dragging) setTvHover(on) }}
+                hoverable={!measuring && !moving && p.step !== 'walls'} onHover={(on) => { if (!dragging) setTvHover(on) }}
               />
             )}
             {p.step === 'tv' && p.tv && p.listener && !pending && (
@@ -364,7 +388,7 @@ export function PlanCanvas() {
               </>
             )}
             {design && (
-              <KGroup>
+              <KGroup listening={!moving}>
                 {activeDef && <Zone def={activeDef} placements={p.placements} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
                 {/* Linie, do których przyciąga się głośnik centralny: oś zestawu i środek telewizora. */}
                 {active === 'C' && [...new Set([0, tv?.right ?? 0])].map((right) => {
@@ -444,16 +468,27 @@ export function PlanCanvas() {
                 {snapped && <Circle {...snapped} radius={22 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
               </KGroup>
             )}
+            {furnitureDistances.map((g) => <Ruler key={`gap-${g.side}`} u={u} rot={rot} color={WALL} label={cm(g.distance / scale!)} a={g.from} b={g.to} />)}
             {/* Wymiary na wierzchu, żeby telewizor i głośniki ich nie zasłaniały. */}
             {p.step === 'walls' && scale && p.walls.flatMap((w) => w.points.slice(1).map((q, i) => (
               <WallLength key={`${w.id}-${i}`} a={w.points[i]} b={q} scale={scale} u={u} rot={rot} />
             )))}
-            {p.step === 'walls' && scale && closedRooms(p.walls).map((room, i) => (
+            {p.step === 'walls' && scale && !hovered && closedRooms(p.walls).map((room, i) => (
               <KText
-                key={`area-${i}`} text={areaText(polygonArea(room) / scale ** 2)} {...polygonLabelPoint(room)} rotation={-rot} listening={false}
+                key={`area-${i}`} text={areaText(polygonArea(room) / scale ** 2)} {...polygonLabelPoint(room, underFurniture)} rotation={-rot} listening={false}
                 width={160 * u} height={28 * u} offsetX={80 * u} offsetY={14 * u} align="center" verticalAlign="middle" fontSize={22 * u} fontStyle="bold" fill={WALL}
               />
             ))}
+            {p.step === 'walls' && scale && p.furniture.filter((f) => !hovered || f === hovered).map((f) => {
+              // Dwa sąsiednie boki wystarczą: przeciwległe są takie same.
+              const [[a, b], [c, d]] = [sideLine(f, 'top'), sideLine(f, 'left')]
+              return (
+                <KGroup key={`size-${f.id}`} listening={false}>
+                  <WallLength a={b} b={a} scale={scale} u={u} rot={rot} color={FURNITURE_COLOR} />
+                  <WallLength a={c} b={d} scale={scale} u={u} rot={rot} color={FURNITURE_COLOR} />
+                </KGroup>
+              )
+            })}
             {tvDistances.map((d, i) => (
               <Ruler key={`tv-${i}`} u={u} rot={rot} color={WALL} label={cm(d.distance)} a={p.tv!} b={localToPlan(d.foot, p.listener!, heading, scale!)} />
             ))}
@@ -512,7 +547,7 @@ function planBox() {
   const plan = p.plan!
   const k = pxPerMOf(p)
   if (!plan.blank || !k) return { x: 0, y: 0, w: plan.width, h: plan.height }
-  const pts = [...p.walls.flatMap((w) => w.points), ...(p.tv ? [p.tv] : []), ...(p.listener ? [p.listener] : [])]
+  const pts = [...p.walls.flatMap((w) => w.points), ...p.furniture.flatMap((f) => [...sideLine(f, 'left'), ...sideLine(f, 'right')]), ...(p.tv ? [p.tv] : []), ...(p.listener ? [p.listener] : [])]
   const center = { x: plan.width / 2, y: plan.height / 2 }
   // Bez ścian: wycinek 8 × 6 m, w którym mieści się typowy salon.
   if (!p.walls.length) pts.push({ x: center.x - 3 * k, y: center.y - 2 * k }, { x: center.x + 3 * k, y: center.y + 2 * k })
@@ -573,7 +608,7 @@ function Ruler({ a, b, u, rot = 0, label, color = TOOL, bold }: { a: Point; b: P
 }
 
 /** Długość odcinka ściany na środku linii; na bardzo krótkich odcinkach pojawia się po przybliżeniu. */
-function WallLength({ a, b, scale, u, rot, live }: { a: Point; b: Point; scale: number; u: number; rot: number; live?: boolean }) {
+function WallLength({ a, b, scale, u, rot, live, color = WALL }: { a: Point; b: Point; scale: number; u: number; rot: number; live?: boolean; color?: string }) {
   const px = Math.hypot(b.x - a.x, b.y - a.y)
   if (px < (live ? 4 : 28) * u) return null
   const text = cm(px / scale)
@@ -584,8 +619,8 @@ function WallLength({ a, b, scale, u, rot, live }: { a: Point; b: Point; scale: 
   const mid = { x: (a.x + b.x) / 2 - ((b.y - a.y) / px) * n * 1.4, y: (a.y + b.y) / 2 + ((b.x - a.x) / px) * n }
   return (
     <KGroup {...mid} rotation={-rot} listening={false}>
-      <Rect x={-w / 2} y={-h / 2} width={w} height={h} fill={live ? WALL : '#fff'} stroke={WALL} strokeWidth={u} cornerRadius={4 * u} />
-      <KText text={text} x={-w / 2} y={-h / 2} width={w} height={h} align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={live ? '#fff' : WALL} />
+      <Rect x={-w / 2} y={-h / 2} width={w} height={h} fill={live ? color : '#fff'} stroke={color} strokeWidth={u} cornerRadius={4 * u} />
+      <KText text={text} x={-w / 2} y={-h / 2} width={w} height={h} align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={live ? '#fff' : color} />
     </KGroup>
   )
 }

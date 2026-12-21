@@ -4,6 +4,7 @@ import { computeGrid, createEvaluator, type Level, type Part, type PartId, type 
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
 import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
+import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
 import { analyzeDesign, roomArea, tvWallDistances, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
 import { lengthM, resolveMeasure, type Anchor, type WallLine } from '../measures'
@@ -22,7 +23,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.2.0'
+export const API_VERSION = '2.3.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -298,11 +299,22 @@ function state() {
       minX: r(Math.min(...pts.map((q) => q.x)) / scale), minY: r(Math.min(...pts.map((q) => q.y)) / scale),
       maxX: r(Math.max(...pts.map((q) => q.x)) / scale), maxY: r(Math.max(...pts.map((q) => q.y)) / scale),
     } : null,
+    furniture: furnitureOut(),
     people: p.people.map((o) => ({ id: o.id, name: personName(o), at: out(o.at) })),
     layout: p.layoutId,
     options: options(),
     measures: measuresOut(),
   }
+}
+
+function furnitureOut() {
+  const p = S()
+  const k = pxPerM(p)
+  if (!k) return []
+  return p.furniture.map((f) => ({
+    id: f.id, name: furnitureName(f), at: out(f.at), width: r(f.width / k), depth: r(f.depth / k),
+    walls: furnitureGaps(f, p.walls).map((g) => ({ side: g.side, distance: r(g.distance / k) })),
+  }))
 }
 
 const OPTION_KEYS = ['symmetric', 'calibrated', 'tvFollows', 'showMeasures', 'showPeople', 'enabledIntegrated'] as const
@@ -431,7 +443,7 @@ export function createApi(env: Env) {
   section = 'ogólne'
   def('help', '(polecenie|grupa|temat?)', 'Ten opis; z argumentem szczegóły polecenia, grupy lub tematu.', (topic?: string) => help(topic))
   def('status', '()', 'Co jest już ustawione i jakie polecenie wywołać dalej.', status)
-  def('state', '()', 'Cały projekt w metrach: plan, pomieszczenie, telewizor, słuchacz, ściany, osoby, opcje, miarki.', state)
+  def('state', '()', 'Cały projekt w metrach: plan, pomieszczenie, telewizor, słuchacz, ściany, meble, osoby, opcje, miarki.', state)
   def('convert', '(punkt)', 'Punkt w każdym układzie naraz: {x,y} m planu, {fwd,right} m od słuchacza, px obrazu.', (v: unknown) => out(toPx(v), true))
   def('distance', '(a, b)', "Odległość [m] między punktami; a i b: id głośnika, 'listener', 'tv', {person: id} albo punkt.", (a: unknown, b: unknown) => {
     const [pa, pb] = [refPx(a), refPx(b)]
@@ -562,6 +574,53 @@ export function createApi(env: Env) {
     const at = planToLocal(toPx(v), needListener(p), systemHeading(p), k)
     return wallDistances(at, wallSegments(p)).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) }))
   })
+
+  // --- meble ---
+  section = 'meble'
+  const furnitureOf = (id: number) => S().furniture.find((f) => f.id === id) ?? fail(`Nie ma mebla ${id}.`)
+  const oneFurniture = (id: number) => furnitureOut().find((f) => f.id === id)
+  const sizeOf = (o: { width?: unknown; depth?: unknown }) => ({
+    ...(o.width === undefined ? {} : { width: range(o.width, FURNITURE_MIN, FURNITURE_MAX, 'width') }),
+    ...(o.depth === undefined ? {} : { depth: range(o.depth, FURNITURE_MIN, FURNITURE_MAX, 'depth') }),
+  })
+  def('furniture.list', '()', 'Meble: środek, wymiary [m] i odstępy boków od ścian.', furnitureOut,
+    'Prostokąty równoległe do krawędzi planu: width wzdłuż osi x, depth wzdłuż osi y. walls: odstęp od boku (left, right, top, bottom na planie) do ściany naprzeciw; boku bez ściany nie ma na liście. ' +
+    'Meble nie wpływają na oceny: pokazują tylko, gdzie nie ma miejsca na głośnik lub fotel.')
+  def('furniture.add', '(punkt?, {name?, width?, depth?})', `Dodaje mebel (do ${MAX_FURNITURE}); punkt = środek, bez niego środek pokoju; domyślnie 1 × 1 m.`, change((v?: unknown, o?: { name?: unknown; width?: unknown; depth?: unknown }) => {
+    needScale(S())
+    if (S().furniture.length >= MAX_FURNITURE) fail(`Najwyżej ${MAX_FURNITURE} mebli.`)
+    const size = sizeOf(o ?? {})
+    S().addFurniture(v === undefined || v === null ? undefined : toPx(v, 'środek mebla'))
+    const { id } = S().furniture.at(-1)!
+    // Najpierw wymiary wokół podanego środka: nowy mebel nie trzyma się jeszcze żadnej ściany.
+    const k = needScale(S())
+    S().updateFurniture(id, {
+      ...(size.width === undefined ? {} : { width: size.width * k }), ...(size.depth === undefined ? {} : { depth: size.depth * k }),
+      ...(typeof o?.name === 'string' ? { name: o.name.slice(0, NAME_LENGTH) } : {}),
+    })
+    return oneFurniture(id)
+  }), POINT_HELP)
+  def('furniture.move', '(id, punkt)', 'Przesuwa mebel; punkt = nowy środek.', change((id: number, v: unknown) => {
+    furnitureOf(id)
+    S().updateFurniture(id, { at: toPx(v, 'środek mebla') })
+    return oneFurniture(id)
+  }), POINT_HELP)
+  def('furniture.resize', '(id, {width?, depth?})', `Zmienia wymiary mebla (${FURNITURE_MIN}–${FURNITURE_MAX} m). Bok stojący przy ścianie przy niej zostaje, poza tym zostaje środek.`, change((id: number, o: { width?: unknown; depth?: unknown }) => {
+    furnitureOf(id)
+    if (!isObj(o)) fail('furniture.resize: podaj obiekt, np. {width: 2.2, depth: 0.9}.')
+    S().resizeFurniture(id, sizeOf(o))
+    return oneFurniture(id)
+  }))
+  def('furniture.rename', '(id, nazwa)', `Zmienia nazwę (do ${NAME_LENGTH} znaków; pusta = „Mebel N”).`, change((id: number, name: string) => {
+    furnitureOf(id)
+    S().updateFurniture(id, { name: String(name ?? '').slice(0, NAME_LENGTH) })
+    return oneFurniture(id)
+  }))
+  def('furniture.remove', '(id)', 'Usuwa mebel.', change((id: number) => {
+    furnitureOf(id)
+    S().removeFurniture(id)
+    return furnitureOut()
+  }))
 
   // --- układ i głośniki ---
   section = 'układ i głośniki'

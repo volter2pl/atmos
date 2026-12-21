@@ -1,7 +1,9 @@
-import { ActionIcon, Button, Group, NumberInput, Stack, Text } from '@mantine/core'
-import { IconArrowLeft, IconArrowRight, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Button, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core'
+import { IconArmchair, IconArrowLeft, IconArrowRight, IconTrash } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { wallLength } from '../acoustics/walls'
+import { FURNITURE_MAX, FURNITURE_MIN, furnitureName, MAX_FURNITURE } from '../furniture'
+import { NAME_LENGTH } from '../acoustics/seats'
 import { pxPerM, useProject, type Step } from '../store'
 import { DesignConfig } from './DesignPanel'
 import { Section } from './Section'
@@ -60,7 +62,42 @@ function RoomForm() {
   return (
     <Stack gap={28}>
       <Section title="Ściany"><WallsForm /></Section>
+      <Section title="Meble"><FurnitureForm /></Section>
       <Section title="Wysokości"><HeightForm /></Section>
+    </Stack>
+  )
+}
+
+function FurnitureForm() {
+  const p = useProject()
+  const scale = pxPerM(p)
+  if (!scale) return null
+  // Kolejność pól jak na ekranie: najpierw wymiar w poziomie, także po obróceniu widoku.
+  const keys = p.viewRotation % 2 ? (['depth', 'width'] as const) : (['width', 'depth'] as const)
+  return (
+    <Stack gap="sm">
+      {p.furniture.length > 0 && (
+        <div className="rows">
+          {p.furniture.map((f) => (
+            <div key={f.id} className="row furniture-row" data-active={p.hoverFurniture === f.id || undefined}
+              onMouseEnter={() => p.patch({ hoverFurniture: f.id })} onMouseLeave={() => p.patch({ hoverFurniture: null })}>
+              <TextInput size="xs" aria-label={`Nazwa: ${furnitureName(f)}`} placeholder={`Mebel ${f.id}`} maxLength={NAME_LENGTH} value={f.name}
+                onChange={(e) => p.updateFurniture(f.id, { name: e.currentTarget.value })} />
+              {keys.map((k, i) => (
+                <NumberInput key={k} size="xs" hideControls decimalScale={0} suffix=" cm" min={FURNITURE_MIN * 100} max={FURNITURE_MAX * 100}
+                  aria-label={`${furnitureName(f)}: wymiar w ${i ? 'pionie' : 'poziomie'}`} title={i ? 'Wymiar w pionie' : 'Wymiar w poziomie'}
+                  value={Math.round((f[k] / scale) * 100)}
+                  onChange={(v) => typeof v === 'number' && v >= FURNITURE_MIN * 100 && v <= FURNITURE_MAX * 100 && v !== Math.round((f[k] / scale) * 100) && p.resizeFurniture(f.id, { [k]: v / 100 })} />
+              ))}
+              <ActionIcon variant="subtle" color="gray" aria-label={`Usuń: ${furnitureName(f)}`} onClick={() => p.removeFurniture(f.id)}><IconTrash size={16} /></ActionIcon>
+            </div>
+          ))}
+        </div>
+      )}
+      <Button variant="default" leftSection={<IconArmchair size={17} />} disabled={p.furniture.length >= MAX_FURNITURE} onClick={() => { p.finishWall(); p.addFurniture() }}>Dodaj mebel</Button>
+      <Text size="xs" c="dimmed">
+        {p.furniture.length ? 'Przeciągnij mebel na planie, a za boki zmień jego wymiary.' : 'Zaznacz kanapę, szafkę albo stół, żeby widzieć, ile zostaje miejsca.'} Meble nie wpływają na oceny dźwięku.
+      </Text>
     </Stack>
   )
 }
