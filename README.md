@@ -23,7 +23,7 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 - **Zapisuje projekt do pliku.** Wyeksportujesz plan razem z układem i otworzysz go na innym komputerze albo wyślesz komuś do sprawdzenia.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
-Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu. Dla nich program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Ocena miejsca mówi, jak dobrze gra wybrany system. Osobna skala pokazuje, co daje sam system: przód, wokół i górę. Aplikacja jest po polsku i najwygodniej działa na komputerze.
+Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu, i **5.1.4 hybrydowy**: dwa głośniki w suficie z przodu i dwa odbijające na surroundach. Dla głośników odbijających program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Ocena miejsca mówi, jak dobrze gra wybrany system. Osobna skala pokazuje, co daje sam system: przód, wokół i górę. Aplikacja jest po polsku i najwygodniej działa na komputerze.
 
 ## Jak zacząć
 

@@ -59,7 +59,9 @@ export function coverageOf(layout: Layout): Coverage {
       around: !around
         ? { grade: 0, text: 'Brak głośników. Dźwięki z boków i z tyłu można tylko symulować z przodu.' }
         : { grade: largestGap > GAP_DEG ? 1 : 2, text: `${speakersText(around)} z boków i z tyłu. Największa przerwa między głośnikami: ${Math.round(largestGap)}°.` },
-      above: tops
+      above: tops && reflected
+        ? { grade: tops >= FULL_TOPS ? 2 : 1, text: `${speakersText(tops)} w suficie i ${reflected} Atmos Enabled. ${tops + reflected >= FULL_TOPS ? 'Dźwięk porusza się nad głową także między przodem a tyłem' : 'Dźwięk słychać z góry'}, ale odbicie od sufitu jest mniej wyraźne niż głośnik sufitowy.` }
+        : tops
         ? { grade: tops >= FULL_TOPS ? 2 : 1, text: `${speakersText(tops)} w suficie. ${tops >= FULL_TOPS ? 'Dźwięk porusza się nad głową także między przodem a tyłem.' : 'Dźwięk słychać z góry, ale słabo porusza się między przodem a tyłem.'}` }
         : reflected
           ? { grade: 1, text: `${speakersText(reflected)} Atmos Enabled. Dźwięk z góry to odbicie od sufitu, mniej wyraźne niż z głośników sufitowych.` }

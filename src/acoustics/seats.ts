@@ -110,8 +110,11 @@ export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.
         return `Postaw głośniki Atmos Enabled wyżej: przetwornik ${num(ear + cm / 100, 2)} m nad podłogą, ${cm} cm nad uszami (Dolby: nie wyżej niż połowa ściany).`
     }
   }
-  if (weak === 'surround') {
-    const isSurround = (s: Source) => s.def.kind === 'bed' && !layout.frontPairs.flat().includes(s.def.id)
+  const isSurround = (s: Source) => s.def.kind === 'bed' && !layout.frontPairs.flat().includes(s.def.id)
+  const weakest = q.parts.reflection?.speaker
+  // Z bliska przeciek zagłusza odbicie, więc odsunięcie surroundu pomaga też modułowi, który na nim stoi.
+  const nearModule = weak === 'reflection' && weakest?.kind === 'reflected' && sources.some((s) => isSurround(s) && s.def.id === weakest.host)
+  if (weak === 'surround' || nearModule) {
     const surrounds = sources.filter(isSurround)
     const ids = surrounds.map((s) => s.def.id)
     // Moduły Atmos Enabled stojące na surroundach jadą razem z nimi.

@@ -70,6 +70,7 @@ describe('co daje system', () => {
     expect(grades(getLayout('5.1.2')!)).toEqual([2, 1, 1])
     expect(grades(getLayout('5.1.4-enabled')!)).toEqual([2, 1, 1])
     expect(grades(getLayout('5.1.4')!)).toEqual([2, 1, 2])
+    expect(grades(getLayout('5.1.4-hybrid-rear-enabled')!)).toEqual([2, 1, 1])
   })
   it('większe układy: zgodnie z RP22 pełne otoczenie od 7.1.4, a 11.1.8 wyżej mimo tej samej kategorii', () => {
     const s71 = [...pair(bed, 'S', 100), ...pair(bed, 'B', 142)]

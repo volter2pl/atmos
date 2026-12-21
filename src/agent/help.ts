@@ -66,6 +66,9 @@ różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdo
 Model liczy tylko dźwięk bezpośredni: bez odbić, mebli, rezonansów i basu (subwoofer nie wpływa na ocenę).
 Wyjątek: Atmos Enabled. Sufit działa jak lustro (źródło pozorne nad sufitem), przetwornik pochylony 20° od pionu
 w stronę głównego miejsca, kierunkowość = minimum wymagane przez Dolby (10 dB mniej w stronę słuchacza).
+Układ hybrydowy (5.1.4-hybrid-rear-enabled: 2 sufitowe z przodu, 2 Atmos Enabled na surroundach): część top porównuje obie pary razem,
+a reflection dotyczy tylko SDL/SDR. Zależy ona od odległości surroundów, więc przy bliskich (poniżej ok. 1,5 m) sprawdź też '5.1.4'.
+Różnicy barwy między parami model nie liczy.
 Kąty Dolby są twardym ograniczeniem: ruch poza zakres jest przycinany (speakers.move zwraca clamped).
 Wyjątek: C można odsunąć od osi do 22°, żeby stanął przed telewizorem wiszącym z boku. Kąty pozostałych głośników liczą się wtedy
 nadal od osi układu, a odchylenie C od 0° zmniejsza margin.

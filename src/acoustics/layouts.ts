@@ -4,6 +4,7 @@
  *  - 5.1.2: 5_1_2_overhead_speakers_setup.pdf
  *  - 5.1.4 z głośnikami Dolby Atmos Enabled: 5_1_4_atmos_enabled_speaker_setup.pdf
  *  - 2.1: 2_1_virtual_speakers.pdf
+ *  - 5.1.4 hybrydowy, sufitowe z przodu i Atmos Enabled z tyłu: 5_1_4_hybrid_overhead_dolby_atmos_enabled_speaker_setup.pdf
  *
  * Nowy układ = nowy wpis na końcu LAYOUTS; reszta aplikacji nie wymaga zmian. Kolejność widzą agenci (layouts, compare),
  * a interfejs układa systemy od najmniejszego.
@@ -58,6 +59,8 @@ export interface Layout {
   name: string
   description: string
   speakers: SpeakerDef[]
+  /** Co wybrać w amplitunerze dla głośników górnych (nazwy Denon i Marantz); tylko układy, które łączą różne rodzaje. */
+  receiver?: string
   /** Sąsiednie pary przednie, między którymi powstaje pozorne źródło (dialogi, muzyka). */
   frontPairs: [string, string][]
   /** Tylko z playing(): układ gra jak zwykłe stereo, więc oceniamy scenę między L i R zamiast dialogów przy ekranie. */
@@ -93,6 +96,8 @@ const enabledPair = (code: string, name: string, hostL: string, hostR: string): 
   { kind: 'reflected', id: `${code}R`, label: `${code}R`, name: `${name} prawy`, side: 1, mirror: `${code}L`, host: hostR },
 ]
 
+const TOP_FRONT = topPair('TF', 'Sufitowy przedni', { min: 30, ideal: 45, max: 55 })
+const SURROUND_ENABLED = enabledPair('SD', 'Atmos Enabled surround', 'Ls', 'Rs')
 const FRONT_PAIRS: [string, string][] = [['L', 'C'], ['C', 'R']]
 
 export const LAYOUTS: Layout[] = [
@@ -109,7 +114,7 @@ export const LAYOUTS: Layout[] = [
     description: '5 głośników na wysokości uszu, subwoofer, 4 w suficie: 2 z przodu i 2 z tyłu',
     speakers: [
       ...BED_5_1,
-      ...topPair('TF', 'Sufitowy przedni', { min: 30, ideal: 45, max: 55 }),
+      ...TOP_FRONT,
       ...topPair('TR', 'Sufitowy tylny', { min: 125, ideal: 135, max: 150 }),
     ],
     frontPairs: FRONT_PAIRS,
@@ -121,7 +126,7 @@ export const LAYOUTS: Layout[] = [
     speakers: [
       ...BED_5_1,
       ...enabledPair('FD', 'Atmos Enabled przedni', 'L', 'R'),
-      ...enabledPair('SD', 'Atmos Enabled surround', 'Ls', 'Rs'),
+      ...SURROUND_ENABLED,
     ],
     frontPairs: FRONT_PAIRS,
   },
@@ -131,6 +136,15 @@ export const LAYOUTS: Layout[] = [
     description: '2 głośniki z przodu i subwoofer; bez centralnego, surroundów i sufitu – te kierunki amplituner może tylko symulować',
     speakers: BED_5_1.filter((s) => ['L', 'R', 'SW'].includes(s.id)),
     frontPairs: [['L', 'R']],
+  },
+  {
+    // Id mówi, która para odbija dźwięk: Dolby ma też kartę odwrotną (Atmos Enabled z przodu, sufitowe z tyłu).
+    id: '5.1.4-hybrid-rear-enabled',
+    name: '5.1.4 – hybrydowy: sufitowe z przodu, Atmos Enabled z tyłu',
+    description: '5 głośników na wysokości uszu, subwoofer, 2 głośniki w suficie z przodu i 2 moduły odbijające dźwięk od sufitu na surroundach',
+    receiver: 'Top Front + Surround Dolby',
+    speakers: [...BED_5_1, ...TOP_FRONT, ...SURROUND_ENABLED],
+    frontPairs: FRONT_PAIRS,
   },
 ]
 

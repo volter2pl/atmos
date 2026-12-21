@@ -303,6 +303,12 @@ function ReceiverTable({ layout, readouts, sources, segments }: {
       <Text size="xs" c="dimmed" mt={6}>
         Kąt z zakresem Dolby pod spodem. Odległość liczona od uszu.{hasKind(layout, 'reflected') && ' * Atmos Enabled: droga przez sufit, taką wpisz w amplitunerze (Dolby). Kąt to elewacja punktu odbicia.'}{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
       </Text>
+      {layout.receiver && (
+        <Text size="xs" c="dimmed" mt={6}>
+          Rodzaj głośników górnych w amplitunerze: <b>{layout.receiver}</b> (nazwy Denon i Marantz). Po automatycznej kalibracji sprawdź odległość pary odbijającej:
+          według Dolby bywa zmierzona błędnie, a wtedy tył rozmija się w czasie z głośnikami w suficie.
+        </Text>
+      )}
     </>
   )
 }

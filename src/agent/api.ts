@@ -24,7 +24,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.5.0'
+export const API_VERSION = '2.7.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -648,12 +648,13 @@ export function createApi(env: Env) {
   // --- układ i głośniki ---
   section = 'układ i głośniki'
   def('layouts', '()', 'Dostępne układy z głośnikami, zakresami kątów Dolby i tym, co daje sam system (system).', () => LAYOUTS.map((l) => ({
-    id: l.id, name: l.name, description: l.description, system: systemOut(l),
+    id: l.id, name: l.name, description: l.description, system: systemOut(l), receiver: l.receiver ?? null,
     speakers: l.speakers.map((s) => ({
       id: s.id, name: s.name, kind: s.kind, side: s.side,
       ...(s.kind === 'bed' ? { azimuth: s.azimuth } : s.kind === 'top' ? { elevation: s.elevation } : s.kind === 'reflected' ? { host: s.host } : {}),
     })),
-  })))
+  })), 'receiver: tylko układ hybrydowy (głośniki w suficie razem z Atmos Enabled) – co wybrać w amplitunerze dla głośników górnych, nazwy Denon i Marantz; w pozostałych null. ' +
+    'Amplituner musi wiedzieć, która para jest w suficie, a która odbija dźwięk.')
   def('compare', '(ids?)', 'Ocena zalecanego ustawienia każdego układu w tym pokoju, bez zmiany projektu.', (ids?: string[]) => {
     const p = S()
     needListener(p)
