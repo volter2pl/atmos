@@ -1,4 +1,4 @@
-import { placementToLocal, toDeg, toRad, wrapDeg, type Local, type Placements } from './geometry'
+import { idealAngle, placementToLocal, toDeg, toRad, topReference, wrapDeg, type Local, type Placements } from './geometry'
 import { SURROUND, type Layout, type SpeakerDef } from './layouts'
 import { imageSource, reflectionAt, REFLECTION_DB } from './reflection'
 
@@ -360,6 +360,10 @@ export interface SpeakerReadout {
   /** Azymut lub elewacja w konwencji Dolby (bez znaku strony) */
   angle: number | null
   range: [number, number] | null
+  /** Kąt wzorcowy; range to zakres z uwzględnioną tolerancją montażową. */
+  idealAngle: number | null
+  /** Dla sufitowych: wzorzec obu osi i odchylenie boczne. Brak liczbowej tolerancji Dolby dla linii L/R. */
+  topReference: (NonNullable<ReturnType<typeof topReference>> & { actualRight: number; deviation: number }) | null
   distance: number
   /** Opóźnienie i korekta poziomu do ustawienia w amplitunerze */
   delayMs: number
@@ -391,6 +395,7 @@ export function speakerReadouts(sources: Source[]): SpeakerReadout[] {
     const distance = distance3(heard)
     const isSub = def.kind === 'sub'
     const refl = s.image ? reflectionAt(pos, s.image) : null
+    const ref = topReference(def, sources.find((front) => front.def.id === (def.side < 0 ? 'L' : 'R'))?.pos.right, pos.up)
     return {
       def,
       angle:
@@ -401,6 +406,8 @@ export function speakerReadouts(sources: Source[]): SpeakerReadout[] {
         def.kind === 'bed' ? [def.azimuth.min, def.azimuth.max]
         : def.kind === 'top' ? [def.elevation.min, def.elevation.max]
         : null,
+      idealAngle: idealAngle(def),
+      topReference: ref && { ...ref, actualRight: pos.right, deviation: pos.right - ref.right },
       distance,
       delayMs: isSub ? 0 : ((far - distance) / SPEED_OF_SOUND) * 1000,
       trimDb: isSub ? 0 : quietest - levelAt(s),

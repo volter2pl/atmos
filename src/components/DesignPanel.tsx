@@ -69,6 +69,13 @@ export function DesignConfig() {
               )}
               <Switch label="Symetria lewa–prawa" description="Głośniki sufitowe trzymają też wspólną linię wzdłuż osi telewizora" checked={p.symmetric} onChange={(e) => p.patch({ symmetric: e.currentTarget.checked })} />
               <Switch
+                label="Przyciągaj do wzorca" aria-label="Przyciągaj do wzorca" checked={p.angleSnap}
+                description="Przy przeciąganiu: kąt w pobliżu ±2°, sufitowe także do linii L/R. Wyłącz, aby ustawić dokładniej; granice kąta nadal obowiązują."
+                onChange={(e) => p.patch({ angleSnap: e.currentTarget.checked })}
+              />
+              <Text size="xs" c="dimmed">Linia wzorcowa wskazuje punkt startowy. Zacieniowany obszar obejmuje dopuszczalne odstępstwa kąta.</Text>
+              {hasKind(layout, 'top') && <Text size="xs" c="dimmed">Sufitowe: pas dotyczy kąta w widoku z boku. Druga linia biegnie od przedniego L/R; przecięcie to pozycja wzorcowa. Dolby nie podaje tu liczbowej tolerancji odejścia w bok.</Text>}
+              <Switch
                 label="Telewizor razem z zestawem" description="Przeciąganie miejsca odsłuchu przesuwa też telewizor"
                 checked={p.tvFollows} onChange={(e) => p.patch({ tvFollows: e.currentTarget.checked })}
               />
@@ -290,7 +297,8 @@ function ReceiverTable({ layout, readouts, sources, segments }: {
               <Table.Td className="num" title={r.reflection ? 'Elewacja punktu odbicia od sufitu' : undefined}>
                 {r.reflection && r.angle !== null ? <>{num(r.angle, 0)}°<div className="dim">odbicie</div></>
                   : r.angle === null || !r.range ? 'dowolny'
-                  : <>{num(r.angle, 0)}°{r.range[0] !== r.range[1] ? <div className="dim">{r.range[0]}–{r.range[1]}°</div> : r.angle > 0.5 && <div className="dim">Dolby {r.range[0]}°</div>}</>}
+                  : <>{num(r.angle, 1)}°<div className="dim">wzorzec {r.idealAngle}°</div>{r.range[0] !== r.range[1] ? <div className="dim" title="Zakres obejmuje już dopuszczalne odstępstwa">zakres {r.range[0]}–{r.range[1]}°</div> : r.angle > 0.5 && <div className="dim">Dolby {r.range[0]}°</div>}</>}
+                {r.topReference && <div className="dim" title={`Odległość w bok od linii przedniego ${r.topReference.referenceSpeaker}; brak liczbowej tolerancji Dolby`}>linia {r.topReference.referenceSpeaker}: {num(Math.abs(r.topReference.deviation) * 100, 1)} cm</div>}
               </Table.Td>
               <Table.Td className="num" title={r.reflection ? 'Droga głośnik → sufit → uszy' : undefined}>{num(r.distance)} m{r.reflection ? '*' : ''}</Table.Td>
               {segments.length > 0 && <Table.Td className="num">{wallCell(sources.find((s) => s.def.id === r.def.id)!, segments)}</Table.Td>}
@@ -301,7 +309,7 @@ function ReceiverTable({ layout, readouts, sources, segments }: {
         </Table.Tbody>
       </Table>
       <Text size="xs" c="dimmed" mt={6}>
-        Kąt z zakresem Dolby pod spodem. Odległość liczona od uszu.{hasKind(layout, 'reflected') && ' * Atmos Enabled: droga przez sufit, taką wpisz w amplitunerze (Dolby). Kąt to elewacja punktu odbicia.'}{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
+        Pod aktualnym kątem: wzorzec planera i zakres obejmujący dopuszczalne odstępstwa.{hasKind(layout, 'top') && ' Sufitowe: kąt jest mierzony w widoku z boku; „linia L/R” podaje osobno odchylenie boczne od przedniego głośnika. Poprawny kąt nie potwierdza poprawnego rozstawu.'} Odległość liczona od uszu.{hasKind(layout, 'reflected') && ' * Atmos Enabled: droga przez sufit, taką wpisz w amplitunerze (Dolby). Kąt to elewacja punktu odbicia.'}{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
       </Text>
     </>
   )
@@ -397,7 +405,7 @@ function Notes({ warnings }: { warnings: Warning[] }) {
             a najlepiej {num(ENABLED.listenerIdeal, 1)} m, bo z bliska dźwięk prosto z głośnika zagłusza odbicie od sufitu.
           </Note>
         )}
-        {misaligned && <Note tone="info">Na kartach Dolby głośniki sufitowe stoją w jednej linii z przednimi L i R. Tu odbiegają o ponad 30 cm.</Note>}
+        {misaligned && <Note tone="info">Na kartach Dolby głośniki sufitowe stoją w jednej linii z przednimi L i R. Tu odbiegają o ponad 30 cm. To próg uwagi planera, nie tolerancja Dolby.</Note>}
         {wide && <Note tone="info">{wide.speakers.join(', ')}: słuchacz jest ponad 45° od osi głośnika skierowanego w dół. Wybierz modele z regulowanym przetwornikiem i skieruj je na kanapę.</Note>}
         {(near || listener) && (
           <Note tone="info">

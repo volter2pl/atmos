@@ -5,7 +5,7 @@ import type Konva from 'konva'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
 import {
-  heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapOrtho, toDeg, toRad, type Placements, type Point,
+  heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapReference, snapOrtho, toDeg, toRad, topReferenceOf, type Placements, type Point,
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef, type Layout, MODE_NAME, playing, plays } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
@@ -396,7 +396,7 @@ export function PlanCanvas() {
             )}
             {design && (
               <KGroup listening={!moving}>
-                {activeDef && <Zone def={activeDef} placements={p.placements} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} />}
+                {activeDef && <Zone def={activeDef} placements={p.placements} origin={p.listener!} heading={heading} scale={scale} h={h} u={u} rot={rot} />}
                 {/* Linie, do których przyciąga się głośnik centralny: oś zestawu i środek telewizora. */}
                 {active === 'C' && [...new Set([0, tv?.right ?? 0])].map((right) => {
                   const [a, b] = [0, Math.max(1, tv?.fwd ?? 3)].map((fwd) => localToPlan({ fwd, right }, p.listener!, heading, scale))
@@ -451,8 +451,9 @@ export function PlanCanvas() {
                         const host = def.kind === 'reflected' ? spk[def.host] : undefined
                         const at = host && Math.hypot(pt.x - host.x, pt.y - host.y) < SNAP_PX * u ? host : pt
                         const l = planToLocal(at, p.listener!, heading, scale)
-                        const right = def.id === 'C' ? snapCenter(l.right, tv && tv.right, (CENTER_SNAP_PX * u) / scale) : l.right
-                        p.moveSpeaker(s.def.id, l.fwd, right)
+                        const right = def.id === 'C' && p.angleSnap ? snapCenter(l.right, tv && tv.right, (CENTER_SNAP_PX * u) / scale) : l.right
+                        const target = p.angleSnap ? snapReference(def, p.placements, l.fwd, right, h, (CENTER_SNAP_PX * u) / scale) : { fwd: l.fwd, right }
+                        p.moveSpeaker(s.def.id, target.fwd, target.right)
                         // Zwracamy pozycję po ograniczeniach – znacznik nie wyjdzie poza zakres.
                         const next = useProject.getState().placements[s.def.id]
                         return localToPlan(placementToLocal(next, h), p.listener!, heading, scale)
@@ -654,8 +655,8 @@ function Tv({ at, heading, inches, pxPerM, u, rot, draggable, hoverable, onMove,
 }
 
 /** Dozwolony obszar wskazanego głośnika. */
-function Zone({ def, placements, origin, heading, scale, h, u }: {
-  def: SpeakerDef; placements: Placements; origin: Point; heading: number; scale: number; h: number; u: number
+function Zone({ def, placements, origin, heading, scale, h, u, rot }: {
+  def: SpeakerDef; placements: Placements; origin: Point; heading: number; scale: number; h: number; u: number; rot: number
 }) {
   const style = { fill: 'rgba(194,65,12,0.12)', stroke: TOOL, strokeWidth: 1.2 * u, dash: [6 * u, 4 * u], listening: false, closed: true }
   if (def.kind === 'reflected') {
@@ -664,6 +665,7 @@ function Zone({ def, placements, origin, heading, scale, h, u }: {
     return <Circle {...localToPlan(placementToLocal(host, h), origin, heading, scale)} radius={ENABLED.hostMax * scale} {...style} />
   }
   const LEN = 6 // m, tylko do rysowania
+  const ref = topReferenceOf(def, placements, h)
   let pts: { fwd: number; right: number }[]
   if (def.kind === 'bed') {
     const side = def.side || 1
@@ -673,10 +675,38 @@ function Zone({ def, placements, origin, heading, scale, h, u }: {
   } else if (def.kind === 'top') {
     const near = h / Math.tan(toRad(def.elevation.min))
     const far = h / Math.tan(toRad(def.elevation.max))
-    const [a, b] = [0.2 * def.side, 4 * def.side]
+    const [a, b] = [0.2 * def.side, Math.max(4, Math.abs(ref?.right ?? 0) + 0.5) * def.side]
     pts = [{ fwd: near, right: a }, { fwd: near, right: b }, { fwd: far, right: b }, { fwd: far, right: a }]
   } else return null
-  return <Line {...style} points={pts.flatMap((l) => { const q = localToPlan(l, origin, heading, scale); return [q.x, q.y] })} />
+  const project = (ls: { fwd: number; right: number }[]) => ls.flatMap((l) => {
+    const q = localToPlan(l, origin, heading, scale)
+    return [q.x, q.y]
+  })
+  const ideal = def.kind === 'bed' ? def.azimuth.ideal : def.elevation.ideal
+  const reference = def.kind === 'bed'
+    ? [{ fwd: 0, right: 0 }, { fwd: LEN * Math.cos(toRad(ideal)), right: LEN * Math.sin(toRad(ideal)) * (def.side || 1) }]
+    : [{ fwd: h / Math.tan(toRad(ideal)), right: 0.2 * def.side }, { fwd: h / Math.tan(toRad(ideal)), right: Math.max(4, Math.abs(ref?.right ?? 0) + 0.5) * def.side }]
+  const current = placementToLocal(placements[def.id], h)
+  const label = localToPlan(def.kind === 'bed'
+    ? { fwd: reference[1].fwd / 4, right: reference[1].right / 4 }
+    : { fwd: reference[1].fwd, right: current.right + 0.15 * def.side }, origin, heading, scale)
+  return <KGroup listening={false}>
+    <Line {...style} points={project(pts)} />
+    <Line points={project(reference)} stroke={TOOL} strokeWidth={2 * u} />
+    <KText
+      {...label} text={`${def.kind === 'top' ? 'boczny' : 'wzorzec'} ${ideal}°`} fontSize={11 * u} fill={TOOL} rotation={-rot}
+      width={def.kind === 'top' ? 100 * u : undefined} align={def.kind === 'top' && def.side < 0 ? 'right' : 'left'}
+      offsetX={def.kind === 'top' && def.side < 0 ? 100 * u : 0} offsetY={def.kind === 'top' ? 14 * u : 0}
+    />
+    {ref && <>
+      <Line
+        points={project([{ fwd: placementToLocal(placements[ref.referenceSpeaker], h).fwd, right: ref.right }, { fwd: Math.min(...pts.map((p) => p.fwd)) - 0.5, right: ref.right }])}
+        stroke={TOOL} strokeWidth={2 * u}
+      />
+      <Circle name={`top-reference-${def.id}`} {...localToPlan(ref, origin, heading, scale)} radius={5 * u} fill="white" stroke={TOOL} strokeWidth={2 * u} />
+      <KText {...localToPlan({ fwd: ref.fwd + 0.35, right: ref.right }, origin, heading, scale)} text={`linia ${ref.referenceSpeaker}`} fontSize={11 * u} fill={TOOL} rotation={-rot} />
+    </>}
+  </KGroup>
 }
 
 function Listener({ at, heading, u, locked, arrow = true, onMove, onActive }: {

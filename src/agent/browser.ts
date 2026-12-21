@@ -1,5 +1,7 @@
 import { importPlan } from '../planImport'
 import { ProjectFileError, projectFileName, readProjectFile } from '../projectFile'
+import { applyResult, fetchResult, MCP_URL, shareProject } from '../share'
+import { useProject } from '../store'
 import { AtmosError, createApi, type AtmosApi, type Env } from './api'
 
 declare global {
@@ -34,6 +36,8 @@ async function asFile(source: unknown): Promise<File> {
   throw new AtmosError('plan.load: podaj File/Blob, URL albo data URL obrazu lub PDF.')
 }
 
+const asAgentError = <T>(work: Promise<T>) => work.catch((e: unknown) => { throw new AtmosError(e instanceof Error ? e.message : String(e)) })
+
 const env: Env = {
   kind: 'browser',
   openProject: async (source) => {
@@ -57,6 +61,16 @@ const env: Env = {
     const file = await asFile(source)
     return { plan: await importPlan(file, page), fileName: file.name }
   },
+  ...(MCP_URL ? {
+    shareProject: async (p) => ({ ...(await asAgentError(shareProject(p))), mcpUrl: `${MCP_URL}/mcp` }),
+    receiveProject: async (code, replace) => {
+      const result = await asAgentError(fetchResult(code))
+      if (!result.matches && useProject.getState().plan && !replace)
+        throw new AtmosError('Ten wynik nie pochodzi z otwartego projektu i by go zastąpił. Zapisz projekt (project.save), a potem podaj {replace: true}.')
+      await applyResult(result)
+      return result.matches ? 'changes' : 'project'
+    },
+  } satisfies Partial<Env> : {}),
 }
 
 /** Udostępnia window.atmos i wypisuje help, który agent zobaczy po otwarciu konsoli. */

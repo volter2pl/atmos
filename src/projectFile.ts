@@ -5,7 +5,7 @@ import type { Wall } from './acoustics/walls'
 import { BLANK_SCALE } from './blankPlan'
 import { MAX_FURNITURE, type Furniture } from './furniture'
 import type { Anchor, Measure, WallLine } from './measures'
-import { clampStep, initial, MAX_PEOPLE, STEPS, type Project } from './store'
+import { clampStep, initial, MAX_PEOPLE, settingsOf, STEPS, type Project } from './store'
 
 /**
  * Plik projektu: JSON z ustawieniami i obrazem planu, więc wystarcza do odtworzenia projektu na innym komputerze.
@@ -24,6 +24,16 @@ export async function serializeProject(p: Project): Promise<string> {
   const { blob, width, height, blank } = p.plan
   const plan = { type: blob.type, width, height, data: toBase64(new Uint8Array(await blob.arrayBuffer())), ...(blank ? { blank } : {}) }
   return JSON.stringify({ format: FORMAT, version: VERSION, settings, plan })
+}
+
+/** Projekt bez obrazu planu i nazwy pliku: tyle dostaje serwer dla agentów. Czyta go też parseProject. */
+export function serializeWithoutImage(p: Project): string {
+  if (!p.plan) throw new ProjectFileError('Brak planu do wysłania.')
+  const { width, height, blank } = p.plan
+  return JSON.stringify({
+    format: FORMAT, version: VERSION, settings: { ...settingsOf(p), fileName: '' },
+    plan: { type: 'image/png', width, height, data: '', ...(blank ? { blank } : {}) },
+  })
 }
 
 export const projectFileName = (planName: string) =>
@@ -73,6 +83,7 @@ export function parseProject(text: string): Project {
     rotation: (((Math.round(num(s.rotation, -8, 8) ?? 0) % 8) + 8) % 8),
     viewRotation: (((Math.round(num(s.viewRotation, -4, 4) ?? 0) % 4) + 4) % 4),
     symmetric: bool(s.symmetric, initial.symmetric),
+    angleSnap: bool(s.angleSnap, initial.angleSnap),
     tvFollows: bool(s.tvFollows, initial.tvFollows),
     calibrated: bool(s.calibrated, initial.calibrated),
     // Starsze pliki nie mają trybu: to projekty ocenione dla filmu.
