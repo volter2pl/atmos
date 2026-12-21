@@ -10,7 +10,7 @@ import { isBlocked, wallDistances, type Segment } from '../acoustics/walls'
 import { roomAxis } from '../acoustics/geometry'
 import { designWarnings, type Warning } from '../analysis'
 import { lengthM, resolveMeasure, type Anchor } from '../measures'
-import { coverageOf, hasCenter } from '../acoustics/coverage'
+import { bySize, hasCenter } from '../acoustics/coverage'
 import { CoverageSection, CoverageStrip } from './Coverage'
 import { Seats } from './Seats'
 import { Section } from './Section'
@@ -23,7 +23,7 @@ const num = (v: number, d = 2) =>
 // ---------------------------------------------------------------- lewy panel: ustawienia
 
 /** Od najmniejszego systemu, żeby kolejne kafelki pokazywały, co się zyskuje. */
-const TILES = [...LAYOUTS].sort((a, b) => coverageOf(a).speakers - coverageOf(b).speakers)
+const TILES = [...LAYOUTS].sort(bySize)
 
 export function DesignConfig() {
   const p = useProject()
@@ -33,7 +33,7 @@ export function DesignConfig() {
     <Stack gap={28}>
       <Section title="System">
         <div className="layouts" role="radiogroup" aria-label="System głośników">
-          {TILES.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
+          {TILES.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.switchLayout(l.id)} />)}
         </div>
       </Section>
       {layout && (
@@ -311,6 +311,12 @@ function ReceiverTable({ layout, readouts, sources, segments }: {
       <Text size="xs" c="dimmed" mt={6}>
         Pod aktualnym kątem: wzorzec planera i zakres obejmujący dopuszczalne odstępstwa.{hasKind(layout, 'top') && ' Sufitowe: kąt jest mierzony w widoku z boku; „linia L/R” podaje osobno odchylenie boczne od przedniego głośnika. Poprawny kąt nie potwierdza poprawnego rozstawu.'} Odległość liczona od uszu.{hasKind(layout, 'reflected') && ' * Atmos Enabled: droga przez sufit, taką wpisz w amplitunerze (Dolby). Kąt to elewacja punktu odbicia.'}{segments.length > 0 && ' Ściana: prostopadle do najbliższej; najedź na głośnik na planie, aby zobaczyć dwie.'} Opóźnienie i poziom to wartości startowe do amplitunera przy głośnikach o tej samej skuteczności.
       </Text>
+      {layout.receiver && (
+        <Text size="xs" c="dimmed" mt={6}>
+          Rodzaj głośników górnych w amplitunerze: <b>{layout.receiver}</b> (nazwy Denon i Marantz). Po automatycznej kalibracji sprawdź odległość pary odbijającej:
+          według Dolby bywa zmierzona błędnie, a wtedy tył rozmija się w czasie z głośnikami w suficie.
+        </Text>
+      )}
     </>
   )
 }

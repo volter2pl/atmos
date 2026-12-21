@@ -6,17 +6,18 @@ To opis techniczny. Prostszy, z przykładem do policzenia i listą ograniczeń: 
 
 ## 1. Zgodność z Dolby (geometria)
 
-Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_overhead_speakers_setup.pdf`, `5_1_4_atmos_enabled_speaker_setup.pdf`, `2_1_virtual_speakers.pdf`) i są zapisane w `src/acoustics/layouts.ts`.
+Kąty pochodzą z kart Dolby w `notes/` (`sell-sheet-5.1.4-mounted.pdf`, `5_1_2_overhead_speakers_setup.pdf`, `5_1_4_atmos_enabled_speaker_setup.pdf`, `5_1_4_hybrid_overhead_dolby_atmos_enabled_speaker_setup.pdf`, `2_1_virtual_speakers.pdf`) i są zapisane w `src/acoustics/layouts.ts`.
 
 | Głośniki | Układ | Zakres | Start |
 |---|---|---|---|
 | C | wszystkie poza 2.1 | 0° (można odsunąć do 22°, patrz niżej) | 0° |
 | L / R | wszystkie | 22–30° | 26° |
 | Ls / Rs | wszystkie poza 2.1 | 110–120° | 115° |
-| TFL / TFR | 5.1.4 | 30–55° | 45° |
+| TFL / TFR | 5.1.4, 5.1.4 hybrydowy | 30–55° | 45° |
 | TRL / TRR | 5.1.4 | 125–150° | 135° |
 | TML / TMR | 5.1.2 | 65–100° | 80° |
-| FDL / FDR, SDL / SDR | 5.1.4 Enabled | bez kątów: na L/R i Ls/Rs albo do 0,9 m od nich | na głośniku |
+| FDL / FDR | 5.1.4 Enabled | bez kątów: na L/R albo do 0,9 m od nich | na głośniku |
+| SDL / SDR | 5.1.4 Enabled, 5.1.4 hybrydowy | bez kątów: na Ls/Rs albo do 0,9 m od nich | na głośniku |
 
 - Kolumna „Start” to **kąt wzorcowy planera** (`ideal`), a „Zakres” obejmuje już dopuszczalne odstępstwa montażowe. Wzorzec nie zawsze jest osobną wartością nakazaną przez Dolby (np. 26° to środek zakresu 22–30°).
 - Zacieniowany obszar na planie pokazuje zakres kąta. Dla sufitowych jest to wyłącznie kąt w **rzucie bocznym** (`elevation`), nie pełna elewacja 3D. Drugi wymiar to rozstaw lewa–prawa: linia od faktycznego przedniego L/R po tej samej stronie. Przecięcie obu linii jest pozycją wzorcową; rozstaw może być asymetryczny, jeśli L i R stoją asymetrycznie.
@@ -137,7 +138,7 @@ Głośniki Atmos Enabled wchodzą też do części „Sufit” (różnice poziom
 
 **Główne miejsce ma zwykle „Dobrze”, nie „Bardzo dobrze”.** Przy minimalnej kierunkowości dopuszczanej przez Dolby R w głównym miejscu wynosi 4–6 dB, a więc mniej niż 6 dB z badań Lee. To zgodne z opisem samego Dolby: dźwięk z głośników Enabled jest „nieco bardziej rozproszony” niż z głośników w suficie ([wytyczne 2018][dolby18]). Certyfikowany model może tłumić przeciek mocniej. Wtedy wynik jest ostrożny. Jeśli producent poda tłumienie w kierunku 70°, wystarczy zmienić `DIRECT_REJECTION_DB`.
 
-**Podpowiedź.** Gdy wyznacza ją odbicie, program sprawdza podniesienie wszystkich modułów co 5 cm, najwyżej do połowy ściany. Przy suficie 2,6 m i uszach 1,2 m granica to 1,3 m, więc zapas jest mały.
+**Podpowiedź.** Gdy wyznacza ją odbicie, program sprawdza podniesienie wszystkich modułów co 5 cm, najwyżej do połowy ściany. Przy suficie 2,6 m i uszach 1,2 m granica to 1,3 m, więc zapas jest mały. Jeśli to nie pomaga, a najsłabszy moduł stoi na surroundzie, sprawdza odsunięcie surroundów razem z modułami.
 
 **Założenia i ograniczenia:**
 
@@ -145,6 +146,42 @@ Głośniki Atmos Enabled wchodzą też do części „Sufit” (różnice poziom
 - przetwornik celuje w główne miejsce; kierunkowość jest jedna dla całego pasma wskazówek wysokości, bez zależności od częstotliwości i bez rozpraszania na suficie,
 - nie liczymy wpływu filtra wysokości Dolby, który według Dolby nakłada wskazówki wysokości także na przeciek, ani odbić od ścian,
 - progi Lee oraz Wallisa i Lee zmierzono dla dwóch głośników jeden nad drugim przed słuchaczem, z górnym głośnikiem opóźnionym i ściszonym. U nas sytuacja jest odwrotna: górne (odbite) źródło jest główne, a dolne przychodzi wcześniej. Stosujemy te progi symetrycznie, bo efekt pierwszeństwa nie działał tam istotnie. To założenie.
+
+### Układ hybrydowy: sufitowe z przodu, odbijające z tyłu
+
+Układ `5.1.4-hybrid-rear-enabled` (karta `notes/5_1_4_hybrid_overhead_dolby_atmos_enabled_speaker_setup.pdf`) ma TFL i TFR w suficie oraz SDL i SDR na surroundach. Dolby wprost dopuszcza takie połączenie: gdy głośniki sufitowe są z przodu, z tyłu mogą grać Atmos Enabled, i odwrotnie ([wytyczne 2018][dolby18], „Combination: Overhead and Dolby Atmos enabled speakers” i rysunek 15). Układu odwrotnego (rysunek 16, karta `5_1_4_hybrid_overhead.pdf`) jeszcze nie obsługujemy.
+
+Obie pary liczymy wzorami dla ich rodzaju. Nowe jest to, że trzeba je zgrać ze sobą:
+
+| Co | Głośniki w suficie | Atmos Enabled | Wspólnie |
+|---|---|---|---|
+| Miejsce | kąty z karty, 30–55° | na surroundach albo do 0,9 m od nich | – |
+| Czas i poziom | droga prosta, 1/r | źródło pozorne, 1/r, kierunkowość, strata na suficie | wyrównane w głównym miejscu |
+| Ocena | – | „Odbicie od sufitu” (R) tylko dla SDL i SDR | „Sufit”: różnica poziomów wszystkich czterech, RP22 parametr 10 |
+
+**Zgranie w amplitunerze.** Przy głośnikach w odległości 3 m, suficie 2,6 m i uszach 1,2 m sufitowy jest 2,38 m od uszu, a droga odbicia ma 4,10 m. Para sufitowa musi więc czekać 5,0 ms i grać o 6,8 dB ciszej niż odbijająca, przy tej samej skuteczności głośników (rachunek w `hybrid.test.ts`). Bez kalibracji ta różnica zostaje. Dolby ostrzega, że automatyczna kalibracja potrafi źle ustawić odległość głośników Enabled ([wytyczne 2018][dolby18], „Setting distance”). Gdyby zmierzyła dźwięk prosto z głośnika zamiast odbicia, tutaj pomyliłaby się o 1,1 m, czyli 3,2 ms (nasz rachunek). W układzie z samymi Enabled błąd dotyczyłby wszystkich głośników górnych podobnie, a w hybrydzie rozsuwa przód i tył. Dlatego przy tabeli amplitunera jest osobne przypomnienie.
+
+**Rodzaj głośników.** Każda para musi być w amplitunerze ustawiona osobno. Denon AVR-X3900H ma układ „Top Front” + „Surround Dolby” ([instrukcja][denon-x39], tabela „4-channel height speakers”). Inne modele i marki mogą używać innych nazw albo nie mieć tego połączenia; trzeba to sprawdzić przed zakupem.
+
+**Słaby punkt: odległość surroundów.** R zależy od odległości modułu, a surroundy stoją w salonie często bliżej niż L i R. Główne miejsce, sufit 2,6 m, przetwornik na wysokości uszu:
+
+| Odległość Ls/Rs | R | Ocena odbicia |
+|---|---|---|
+| 1,0 m | 0,1 dB | słabiej |
+| 1,5 m | 2,9 dB | słabiej, tuż przy progu |
+| 2,0 m | 4,3 dB | dobrze |
+| 3,0 m | 5,2 dB | dobrze |
+
+**Skąd słychać tył.** Odbicie z surroundów (115°, 3 m) ma w rzucie bocznym 114°, a sufitowe tylne w 5.1.4 stoją pod kątem 135°. Dźwięk „z góry z tyłu” przychodzi więc bliżej boku i miejsca nad głową. Kąt między parą przednią a tylną wynosi 69° zamiast 90°. RP22 (parametr 9) dopuszcza na poziomie 2 najwyżej 80°, ale to nie jest przewaga hybrydy: mniejszy kąt bierze się z tego, że tył jest mniej z tyłu. Tego parametru nie oceniamy.
+
+**Zasięg.** „Góra: częściowo”, choć głośniki górne są cztery. RP22 dopuszcza odbijające tylko na poziomach 1 i 2 (parametr 8), a sam Dolby opisuje ich dźwięk jako nieco bardziej rozproszony. Ocena miejsca wynosi zwykle „Dobrze”, tak jak w układzie z samymi Enabled, bo wyznacza ją najsłabsza część. Lepsza para przednia jej nie podnosi.
+
+**Czego nie wiemy i nie liczymy:**
+
+- **Barwa.** RP22 (3.1.3) uznaje zgodność barwy za ważną, gdy dźwięk przechodzi między głośnikami, a Dolby zaleca głośniki sufitowe dobrane barwą do głównych. Moduły Enabled nie są pełnopasmowe i celowo zmieniają barwę filtrem wysokości, więc przelot z przodu do tyłu może zmieniać brzmienie. Nie znaleźliśmy testu odsłuchowego, który porównywałby głośnik sufitowy z odbijającym w jednym układzie, więc nie zgadujemy progu i nie obniżamy oceny.
+- **Czy tył jest dobrym miejscem na słabszą parę.** [Mironovs i Lee (AES 144, 2018)][mironovs] stwierdzili, że położenie źródeł za głową słyszymy z większym rozrzutem niż z przodu. Przemawia to za prawdziwymi głośnikami z przodu, ale badano zwykłe głośniki, a nie odbicia. To poszlaka, nie wynik modelu.
+- **Kierunkowość głośnika sufitowego.** Jak w pozostałych układach zakładamy, że gra tak samo we wszystkie strony. Uwaga `tops-off-axis` podpowiada, kiedy skierować go na kanapę.
+- **Podział basu.** Dolby każe ustawić go według możliwości każdego głośnika i danych producenta; nie podajemy częstotliwości.
 
 ## 4. System 2.1 (bez głośnika centralnego)
 
@@ -194,7 +231,7 @@ Jedna skala nie wystarcza. Gdyby 2.1 tracił punkty za brak surroundów, nigdy n
 |---|---|---|---|---|
 | Przód | – | głos pozorny między L i R | głośnik centralny | część 4 |
 | Wokół | brak surroundów | przerwa ponad 80° | żadna przerwa ponad 80° | [RP22][rp22], parametr 5, poziom 2 |
-| Góra | brak | 2 sufitowe albo Atmos Enabled | co najmniej 4 sufitowe | RP22 5.8.2 i parametr 8 |
+| Góra | brak | 2 sufitowe, Atmos Enabled albo układ hybrydowy | co najmniej 4 sufitowe | RP22 5.8.2 i parametr 8 |
 
 RP22 stosuje próg 80° do sąsiednich surroundów. Użycie go dla całego kręgu to **założenie**. Zgadza się z aneksem E: 5.1.4 ma lukę między ekranem a surroundami, a 7.1.4 to „minimum pełnego otoczenia”.
 
@@ -272,6 +309,8 @@ Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu
 - [Merchel, Groth, AES 126th Convention, 2009][merchel]
 - [Dolby Atmos Enabled Speaker Technology, Dolby 2016][enabled]
 - [Dolby Atmos Home Theater Installation Guidelines, Dolby 2018][dolby18]
+- [Denon AVR-X3900H, instrukcja obsługi][denon-x39]
+- [Mironovs, Lee: On the accuracy and consistency of sound localisation at various azimuth and elevation angles, AES 144th Convention, 2018][mironovs]
 - [Patent Dolby US 10 728 692: Audio speakers having upward firing drivers for reflected sound rendering][pat692]
 - [Patent Dolby US 9 648 440: Virtual height filter for reflected sound rendering using upward firing drivers][pat440]
 - [Wallis, Lee: Vertical Stereophonic Localization in the Presence of Interchannel Crosstalk, JAES 64(10), s. 762–770, 2016][wallis]
@@ -297,6 +336,7 @@ Pogłos zmniejsza różnice poziomów między miejscami, więc kryterium poziomu
 [pat692]: https://patents.google.com/patent/US10728692B2/en
 [pat440]: https://patents.google.com/patent/US9648440B2/en
 [wallis]: https://www.researchgate.net/publication/309470501_Vertical_Stereophonic_Localization_in_the_Presence_of_Interchannel_Crosstalk_the_Analysis_of_Frequency-Dependent_Localization_Thresholds
+[mironovs]: https://pure.hud.ac.uk/ws/portalfiles/portal/14022787/AAM_AES_144_Mironovs_and_Lee.pdf
 [lee2011]: https://www.researchgate.net/publication/287642316_The_relationship_between_interchannel_time_and_level_differences_in_vertical_sound_localisation_and_masking
 [denon]: https://manuals.denon.com/AVRX1800H/EU/EN/DRDZSYyrtgycpw.php
 [denon-x39]: https://www.denon.com/on/demandware.static/-/Library-Sites-denon_northamerica_shared/default/dw63870764/downloads/AVR-X3900H_NA_ENG_MANUAL.pdf

@@ -16,7 +16,8 @@ const setup = (layout: Layout, distance: number, surround = distance) => {
 }
 const rate = (s: ReturnType<typeof setup>, fwd: number, right: number) => createEvaluator(s.layout, s.sources, s.calibrated, s.tv)(fwd, right)
 
-describe.each(LAYOUTS.filter((l) => hasKind(l, 'top')))('scenariusze kontrolne $id', (layout) => {
+// Układ z odbiciem od sufitu ma niższą ocenę w środku: reflection.test.ts i hybrid.test.ts.
+describe.each(LAYOUTS.filter((l) => hasKind(l, 'top') && !hasKind(l, 'reflected')))('scenariusze kontrolne $id', (layout) => {
   it('układ domyślny i TV 4 m: boki kanapy bardzo dobrze', () => {
     for (const d of [3, 4])
       for (const r of [-0.6, 0, 0.6]) expect(rate(setup(layout, d), 0, r).level).toBe(4)

@@ -1,4 +1,4 @@
-import type { Layout } from './layouts'
+import type { Layout, SpeakerDef } from './layouts'
 
 /**
  * Co daje sam system, niezależnie od ustawienia i miejsca: skąd naprawdę może dobiegać dźwięk.
@@ -37,6 +37,15 @@ export const FULL_TOPS = 4
 
 export const hasCenter = (layout: Layout) => layout.speakers.some((s) => s.kind === 'bed' && s.side === 0)
 
+/**
+ * Kolejność systemów w interfejsie, od najmniejszego: głośniki na wysokości uszu, potem głośniki górne, a przy tej samej
+ * liczbie najpierw te, które mają mniej prawdziwych głośników w suficie. Nie zależy od kolejności dodawania do LAYOUTS.
+ */
+export function bySize(a: Layout, b: Layout): number {
+  const count = (l: Layout, ...kinds: SpeakerDef['kind'][]) => l.speakers.filter((s) => kinds.includes(s.kind)).length
+  return count(a, 'bed') - count(b, 'bed') || count(a, 'top', 'reflected') - count(b, 'top', 'reflected') || count(a, 'top') - count(b, 'top')
+}
+
 const speakersText = (n: number) => `${n} ${n === 1 ? 'głośnik' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'głośniki' : 'głośników'}`
 
 export function coverageOf(layout: Layout): Coverage {
@@ -59,7 +68,9 @@ export function coverageOf(layout: Layout): Coverage {
       around: !around
         ? { grade: 0, text: 'Brak głośników. Dźwięki z boków i z tyłu można tylko symulować z przodu.' }
         : { grade: largestGap > GAP_DEG ? 1 : 2, text: `${speakersText(around)} z boków i z tyłu. Największa przerwa między głośnikami: ${Math.round(largestGap)}°.` },
-      above: tops
+      above: tops && reflected
+        ? { grade: tops >= FULL_TOPS ? 2 : 1, text: `${speakersText(tops)} w suficie i ${reflected} Atmos Enabled. ${tops + reflected >= FULL_TOPS ? 'Dźwięk porusza się nad głową także między przodem a tyłem' : 'Dźwięk słychać z góry'}, ale odbicie od sufitu jest mniej wyraźne niż głośnik sufitowy.` }
+        : tops
         ? { grade: tops >= FULL_TOPS ? 2 : 1, text: `${speakersText(tops)} w suficie. ${tops >= FULL_TOPS ? 'Dźwięk porusza się nad głową także między przodem a tyłem.' : 'Dźwięk słychać z góry, ale słabo porusza się między przodem a tyłem.'}` }
         : reflected
           ? { grade: 1, text: `${speakersText(reflected)} Atmos Enabled. Dźwięk z góry to odbicie od sufitu, mniej wyraźne niż z głośników sufitowych.` }

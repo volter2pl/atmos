@@ -166,7 +166,7 @@ describe('kontrakt API agentów', () => {
     const mean = atmos.preview((a: typeof atmos) => { a.speakers.move('Ls', { distance: 1 }); a.layout.select('5.1.4'); return a.evaluate().summary.mean })
     expect(typeof mean).toBe('number')
     const cmp = atmos.compare()
-    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled', '2.1'])
+    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled', '2.1', '5.1.4-hybrid-rear-enabled'])
     expect(JSON.stringify(atmos.state())).toBe(before)
     expect(atmos.status().canUndo).toBe(undoable)
     atmos.undo()
@@ -225,6 +225,34 @@ describe('kontrakt API agentów', () => {
     expect(atmos.evaluate().summary.warnings).toContain('enabled-near-seat')
     atmos.layout.select('5.1.2')
     expect(() => atmos.speakers.height(1.3)).toThrow(/nie ma głośników Atmos Enabled/)
+  })
+
+  it('layout.select domyślnie ustawia zalecane pozycje, a z keep zachowuje ustawienie', () => {
+    const ls = () => atmos.speakers.list().find((s: { id: string }) => s.id === 'Ls').placement
+    atmos.layout.select('5.1.4')
+    const ideal = ls()
+    atmos.speakers.move('Ls', { azimuth: 112, distance: 2 })
+    const moved = ls()
+    atmos.layout.select('5.1.2', { keep: true })
+    expect(ls()).toEqual(moved)
+    atmos.layout.select('5.1.4')
+    expect(ls()).toEqual(ideal)
+    expect(() => atmos.layout.select('5.1.4', { keep: 1 })).toThrow(/keep/)
+  })
+
+  it('obsługuje układ hybrydowy: sufitowe z przodu, Atmos Enabled z tyłu', () => {
+    const id = '5.1.4-hybrid-rear-enabled'
+    const list = atmos.layout.select(id)
+    expect(list.map((s: { id: string }) => s.id)).toEqual(['C', 'L', 'R', 'Ls', 'Rs', 'SW', 'TFL', 'TFR', 'SDL', 'SDR'])
+    expect(atmos.layouts().find((l: { id: string }) => l.id === id).receiver).toBe('Top Front + Surround Dolby')
+    expect(atmos.layouts().find((l: { id: string }) => l.id === '5.1.4').receiver).toBeNull()
+    expect(atmos.speakers.move('TFL', { elevation: 20 })).toMatchObject({ clamped: true })
+    expect(atmos.speakers.move('Ls', { distance: 2 }).alsoMoved).toEqual(expect.arrayContaining(['Rs', 'SDL', 'SDR']))
+    expect(atmos.speakers.height(1.3).map((s: { id: string }) => s.id)).toEqual(['SDL', 'SDR'])
+    expect(() => atmos.speakers.height(1.3, 'TFL')).toThrow(/SDL, SDR/)
+    // Uwagi obu rodzajów głośników naraz: niski sufit dla sufitowych i dla odbijających.
+    atmos.room.set({ ceiling: 2.2 })
+    expect(atmos.evaluate().summary.warnings).toEqual(expect.arrayContaining(['low-ceiling', 'enabled-ceiling']))
   })
 
   it('układ 2.1: najwyższa ocena w swojej skali, ale pole system pokazuje, czego brakuje', () => {
@@ -286,13 +314,14 @@ describe('kontrakt API agentów', () => {
     expect(atmos.evaluate().summary.warnings).not.toContain('stereo-asymmetry')
   })
 
-  it.each(['2.1', '5.1.4', '5.1.4-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
+  it.each(['2.1', '5.1.4', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
     atmos.layout.select(id)
     atmos.speakers.move(id === '2.1' ? 'L' : 'Ls', { distance: 2.2 })
-    if (id === '5.1.4-enabled') {
+    const modules = id.endsWith('enabled')
+    if (modules) {
       atmos.options.set({ enabledIntegrated: false })
       atmos.speakers.move('SDL', { fwd: -1, right: -1.6 })
-      atmos.speakers.height(1.25, 'FDR')
+      atmos.speakers.height(1.25, 'SDR')
     }
     await atmos.project.save()
     const before = atmos.speakers.list()
@@ -300,7 +329,7 @@ describe('kontrakt API agentów', () => {
     expect(atmos.status().plan).toBe(false)
     await atmos.project.open(saved.at(-1)!)
     expect(atmos.speakers.list()).toEqual(before)
-    expect(atmos.options.get().enabledIntegrated).toBe(id !== '5.1.4-enabled')
+    expect(atmos.options.get().enabledIntegrated).toBe(!modules)
   })
 
   it('oś układu idzie z pokojem, gdy kanapa jest z boku telewizora', () => {

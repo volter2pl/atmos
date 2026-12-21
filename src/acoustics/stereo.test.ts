@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { coverageOf, rp22Text } from './coverage'
+import { bySize, coverageOf, rp22Text } from './coverage'
 import { defaultPlacements, toRad } from './geometry'
-import { getLayout, type Layout, type SpeakerDef } from './layouts'
+import { getLayout, LAYOUTS, type Layout, type SpeakerDef } from './layouts'
 import { computeGrid, createEvaluator, phantomShift, toSources } from './model'
 import { reason, suggestion } from './seats'
 
@@ -70,6 +70,15 @@ describe('co daje system', () => {
     expect(grades(getLayout('5.1.2')!)).toEqual([2, 1, 1])
     expect(grades(getLayout('5.1.4-enabled')!)).toEqual([2, 1, 1])
     expect(grades(getLayout('5.1.4')!)).toEqual([2, 1, 2])
+    expect(grades(getLayout('5.1.4-hybrid-rear-enabled')!)).toEqual([2, 1, 1])
+  })
+  it('interfejs układa systemy od najmniejszego, niezależnie od kolejności dodawania', () => {
+    const order = ['2.1', '5.1.2', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled', '5.1.4']
+    expect([...LAYOUTS].sort(bySize).map((l) => l.id)).toEqual(order)
+    expect([...LAYOUTS].reverse().sort(bySize).map((l) => l.id)).toEqual(order)
+    // 7.1.2 ma tyle samo głośników co 5.1.4, ale należy już do większych systemów.
+    const l712 = make([...pair(bed, 'S', 100), ...pair(bed, 'B', 142), ...pair(top, 'TM', 80)])
+    expect(bySize(l712, getLayout('5.1.4')!)).toBeGreaterThan(0)
   })
   it('większe układy: zgodnie z RP22 pełne otoczenie od 7.1.4, a 11.1.8 wyżej mimo tej samej kategorii', () => {
     const s71 = [...pair(bed, 'S', 100), ...pair(bed, 'B', 142)]

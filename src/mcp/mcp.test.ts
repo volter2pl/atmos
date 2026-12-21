@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUTS } from '../acoustics/layouts'
 import { createApi, type Env } from '../agent/api'
 import { drawProject } from '../drawing'
 import { parseProject, serializeProject, serializeWithoutImage } from '../projectFile'
@@ -110,7 +111,7 @@ describe('serwer HTTP', () => {
     expect(code).toMatch(/^[a-z0-9]{16}$/)
 
     expect(data(await call('atmos_project', { project: code }))).toMatchObject({ ready: false, state: { people: [{ name: 'Ania <b>&' }] } })
-    expect(data(await call('atmos_compare', { project: code }))).toHaveLength(4)
+    expect(data(await call('atmos_compare', { project: code }))).toHaveLength(LAYOUTS.length)
 
     const tried = data(await call('atmos_try', {
       project: code,

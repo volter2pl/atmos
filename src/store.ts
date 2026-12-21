@@ -1,7 +1,7 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
-  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, toRad, wrapDeg, type Placements, type Point,
+  carryPlacements, defaultPlacements, heightAboveEars, localToPlan, movePlacement, parkPlacements, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, toRad, wrapDeg, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout, type Mode } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
@@ -68,6 +68,8 @@ interface Ui {
   hoverFurniture: number | null
   /** Krok głośników: przeciąganie mebli zamiast głośników */
   movingFurniture: boolean
+  /** Ostatnie ustawienie głośników, których nie ma w bieżącym układzie (parkPlacements): wracają razem ze swoim systemem */
+  parked: Placements
   /** Ustawienia z ostatnio wczytanego lub wyeksportowanego pliku, do których można wrócić */
   fileState: Settings | null
 }
@@ -78,7 +80,7 @@ export const initial: Project = {
   symmetric: true, angleSnap: true, tvFollows: false, calibrated: true, mode: 'film', enabledIntegrated: true,
   measures: [], showMeasures: true, showPeople: true, walls: [], furniture: [], people: [], viewRotation: 0,
 }
-const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null, hoverFurniture: null, movingFurniture: false } satisfies Partial<Ui>
+const transient = { measuring: false, hoverMeasure: null, activeWall: null, hoverWall: null, hoverFurniture: null, movingFurniture: false, parked: {} } satisfies Partial<Ui>
 const ui: Ui = { ...transient, fileState: null }
 
 export type Settings = Omit<Project, 'plan'>
@@ -118,7 +120,10 @@ interface Actions {
   moveListener: (listener: Point) => void
   /** Obraca zestaw o kroki × 45°; withTv: telewizor obraca się razem z nim wokół miejsca odsłuchu, więc oceny dialogów się nie zmieniają */
   rotateSystem: (steps: number, withTv: boolean) => void
+  /** Wybiera układ w ustawieniu zalecanym */
   selectLayout: (id: string) => void
+  /** Zmienia układ i zachowuje ustawienie głośników; ustawienie zalecane dostają tylko te, które jeszcze nie stały */
+  switchLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
   /** Wysokość przetwornika Atmos Enabled nad podłogą [m]; id = null – wszystkie moduły */
   setModuleHeight: (height: number, id?: string | null) => void
@@ -170,9 +175,10 @@ export const recommendedPlacements = (p: Project): Placements | null => {
   const layout = p.layoutId ? getLayout(p.layoutId) : undefined
   return layout ? fitted({ ...p, placements: defaultPlacements(layout, tvDistance(p)) }) : null
 }
-const withDefaults = (p: Project): Partial<Project> => {
+/** Powrót do ustawienia zalecanego zapomina też odłożone głośniki innych układów. */
+const withDefaults = (p: Project): Partial<Project & Ui> => {
   const placements = recommendedPlacements(p)
-  return placements ? { placements } : {}
+  return placements ? { placements, parked: {} } : {}
 }
 /** Ściany w układzie słuchacza [m]. */
 export function wallSegments(p: Project): Segment[] {
@@ -250,6 +256,20 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     setState({ heading: toRad(wrapDeg(toDeg(heading) + 45 * steps)), tv: localToPlan(l, listener, toRad(45 * steps), 1) })
   },
   selectLayout: (layoutId) => setState({ layoutId, ...withDefaults({ ...getState(), layoutId }) }),
+  switchLayout: (layoutId) => {
+    const s = getState()
+    const [from, to] = [s.layoutId ? getLayout(s.layoutId) : undefined, getLayout(layoutId)]
+    if (!to || from === to) return
+    if (!from) return s.selectLayout(layoutId)
+    const h = heightAboveEars(s.ceiling, s.ear)
+    const parked = parkPlacements(from, s.placements, s.parked, h)
+    const next = { ...s, layoutId }
+    const { placements, added } = carryPlacements(to, s.placements, parked, recommendedPlacements(next)!, h, s.symmetric)
+    // Do ścian dosuwamy tylko nowe głośniki; pozostałych użytkownik nie prosił ruszać.
+    const inRoom = fitted({ ...next, placements })
+    for (const id of added) placements[id] = inRoom[id]
+    setState({ layoutId, parked, placements: s.enabledIntegrated ? snapModules(to, placements, h) : placements })
+  },
   moveSpeaker: (id, fwd, right) => {
     const s = getState()
     const layout = s.layoutId ? getLayout(s.layoutId) : undefined

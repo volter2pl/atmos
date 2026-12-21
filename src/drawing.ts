@@ -1,6 +1,6 @@
 import { coverageOf } from './acoustics/coverage'
 import { localToPlan, toDeg, type Point } from './acoustics/geometry'
-import { getLayout, playing, plays } from './acoustics/layouts'
+import { getLayout, playing, plays, type SpeakerDef } from './acoustics/layouts'
 import { computeGrid, type Level } from './acoustics/model'
 import { levelNames, personName } from './acoustics/seats'
 import { seatResults } from './analysis'
@@ -152,7 +152,9 @@ export function drawProject(p: Project, { map = true }: { map?: boolean } = {}):
   const ly = y0 + height
   const lx = x0 + 16 * u
   const names = levelNames(on?.layout.stereo)
-  const dashed = !on || on.layout.stereo ? '' : layout!.speakers.some((s) => s.kind === 'top') ? ' Przerywana linia: głośnik w suficie.' : layout!.speakers.some((s) => s.kind === 'reflected') ? ' Przerywany okrąg: Atmos Enabled.' : ''
+  const has = (kind: SpeakerDef['kind']) => layout?.speakers.some((s) => s.kind === kind)
+  const dashed = !on || on.layout.stereo ? '' : has('top') && has('reflected') ? ' Okrąg: Atmos Enabled.'
+    : has('top') ? ' Przerywana linia: głośnik w suficie.' : has('reflected') ? ' Przerywany okrąg: Atmos Enabled.' : ''
   const legend = [
     `<rect x="${n(x0)}" y="${n(ly)}" width="${n(width)}" height="${n(legendH)}" fill="#f3f6fa"/>`,
     text(lx, ly + 21 * u, `${layout ? layout.name : 'Bez wybranego układu'}. Sufit ${p.ceiling.toFixed(2).replace('.', ',')} m.${dashed}`, 12),

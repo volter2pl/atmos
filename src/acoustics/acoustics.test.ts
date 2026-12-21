@@ -3,7 +3,7 @@ import {
   constrain, defaultPlacements, heightAboveEars, localToPlan, movePlacement, placementToLocal, planToLocal, reach, snapCenter, snapIdeal, snapOrtho, snapReference, toRad, topReferenceOf,
   type Placements,
 } from './geometry'
-import { LAYOUTS, getLayout, type Layout } from './layouts'
+import { LAYOUTS, getLayout, hasKind, type Layout } from './layouts'
 import { computeGrid, createEvaluator, speakerReadouts, toSources, validContour, type Source } from './model'
 
 const H = heightAboveEars(2.6, 1.2)
@@ -180,7 +180,7 @@ describe('model akustyczny', () => {
       const q = createEvaluator(l, sourcesOf(l, defaultPlacements(l, 3)), true)(0, 0)
       // Atmos Enabled na wysokości uszu: odbicie przewyższa przeciek o ok. 5 dB, mniej niż 6 dB z badań Lee
       // (reflection.test.ts), więc nawet główne miejsce ma „dobrze”. Pozostałe części są pełne.
-      expect(q.level).toBe(l.id === '5.1.4-enabled' ? 3 : 4)
+      expect(q.level).toBe(hasKind(l, 'reflected') ? 3 : 4)
       for (const [id, part] of Object.entries(q.parts)) if (id !== 'reflection') expect(part.level, `${l.id} ${id}`).toBe(4)
       expect(q.margin).toBeCloseTo(1)
     }
