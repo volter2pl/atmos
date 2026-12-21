@@ -153,6 +153,27 @@ export function fitToWalls(
   return result
 }
 
+/** Punkt w podanej odległości od `from`, w kierunku `to`; null, gdy kierunku nie ma. */
+export function pointToward(from: Point, to: Point, distance: number): Point | null {
+  const l = Math.hypot(to.x - from.x, to.y - from.y)
+  return l < 1e-9 ? null : { x: from.x + ((to.x - from.x) / l) * distance, y: from.y + ((to.y - from.y) / l) * distance }
+}
+
+/**
+ * Rysowanie na pustym arkuszu, gdzie nie ma rzutu do obrysowania: narożnik wyrównuje się do innych narożników
+ * (w pionie i w poziomie), a poza ich zasięgiem długość ściany zaokrągla się do `step` [px].
+ */
+export function snapToSheet(q: Point, from: Point | undefined, corners: Point[], tolerance: number, step: number): Point {
+  const axis = (k: 'x' | 'y') => {
+    if (from && q[k] === from[k]) return q[k]
+    const near = corners.map((c) => c[k]).sort((a, b) => Math.abs(a - q[k]) - Math.abs(b - q[k]))[0]
+    if (near !== undefined && Math.abs(near - q[k]) <= tolerance) return near
+    const base = from?.[k] ?? 0
+    return base + Math.round((q[k] - base) / step) * step
+  }
+  return { x: axis('x'), y: axis('y') }
+}
+
 /** Długość linii łamanej w jednostkach planu. */
 export const wallLength = (w: Wall) =>
   w.points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - w.points[i].x, p.y - w.points[i].y), 0)

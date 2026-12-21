@@ -70,6 +70,9 @@ describe('plik projektu', () => {
   it('otwiera niedokończony projekt na kroku, w którym brakuje danych', async () => {
     expect((await edited((d) => { d.settings.rulerCm = null })).step).toBe('scale')
     expect((await edited((d) => { d.settings.tv = null })).step).toBe('tv')
+    // Dawny osobny krok wysokości: dziś to część kroku pokoju.
+    expect((await edited((d) => { d.settings.step = 'height' })).step).toBe('walls')
+    expect((await edited((d) => { d.settings.step = 'height'; d.settings.rulerCm = null })).step).toBe('scale')
     expect((await edited((d) => { d.settings.step = 'import' })).step).toBe('design')
   })
   it('tworzy bezpieczną nazwę pliku', () => {

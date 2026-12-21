@@ -12,6 +12,8 @@ export interface ImportedPlan {
   width: number
   height: number
   pages: number
+  /** Pusty arkusz bez rzutu (blankPlan.ts) */
+  blank?: boolean
 }
 
 export async function importPlan(file: File, page = 1): Promise<ImportedPlan> {

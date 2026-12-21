@@ -14,7 +14,7 @@ import { TOPICS } from './help'
 const COMMANDS = [
   'help', 'status', 'state', 'convert', 'distance', 'undo', 'redo',
   'project.open', 'project.save', 'project.export', 'project.revert', 'project.close',
-  'plan.load', 'plan.info', 'plan.save',
+  'plan.load', 'plan.blank', 'plan.info', 'plan.save',
   'room.set', 'scale.set', 'tv.set', 'tv.size', 'listener.move',
   'walls.list', 'walls.add', 'walls.remove', 'walls.clear', 'walls.distances',
   'layouts', 'compare', 'layout.select', 'layout.rotate', 'layout.alignToTv', 'layout.alignToRoom',
@@ -36,7 +36,7 @@ const atmos = createApi(env)
 
 /** Pokój 5 × 4 m na planie 1000 × 800 px, 200 px na metr: telewizor przy górnej ścianie, kanapa 3 m od niego. */
 async function room() {
-  useProject.setState({ ...initial, plan: { blob: new Blob([new Uint8Array(8)], { type: 'image/png' }), width: 1000, height: 800, pages: 1 }, step: 'height' })
+  useProject.setState({ ...initial, plan: { blob: new Blob([new Uint8Array(8)], { type: 'image/png' }), width: 1000, height: 800, pages: 1 }, step: 'scale' })
   atmos.scale.set({ px: 0, py: 0 }, { px: 1000, py: 0 }, 500)
   atmos.walls.add([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 4 }, { x: 0, y: 4 }], { closed: true })
   atmos.tv.set({ x: 2.5, y: 0.1 }, { x: 2.5, y: 3.1 })
@@ -259,5 +259,41 @@ describe('kontrakt API agentów', () => {
     expect(() => atmos.view.rotate(0.5)).toThrow(AtmosError)
     const json = await atmos.project.export()
     expect(JSON.parse(json).settings.viewRotation).toBe(3)
+  })
+
+  it('zaczyna bez rzutu: pusty arkusz ma skalę i przechodzi od ścian do oceny', async () => {
+    expect(atmos.plan.blank()).toMatchObject({ plan: true, scale: true, walls: 0, step: 'walls' })
+    expect(atmos.state().plan).toMatchObject({ blank: true, widthM: 20, heightM: 20 })
+    expect(atmos.ui.goto('scale')).toEqual({ step: 'walls' })
+    expect(atmos.ui.goto('height')).toEqual({ step: 'walls' })
+    expect(() => atmos.scale.set({ pxPerM: 50 })).toThrow(AtmosError)
+    atmos.walls.add([{ x: 7, y: 8 }, { x: 12, y: 8 }, { x: 12, y: 12 }, { x: 7, y: 12 }], { closed: true })
+    atmos.tv.set({ x: 9.5, y: 8.1 }, { x: 9.5, y: 11.1 })
+    expect(atmos.state().tv.walls.map((w: { distance: number }) => w.distance)).toEqual([0.1, 2.5])
+    atmos.layout.select('5.1.4')
+    const before = atmos.evaluate()
+    await atmos.project.save()
+    atmos.project.close()
+    await atmos.project.open(saved.at(-1)!)
+    expect(atmos.state().plan.blank).toBe(true)
+    expect(atmos.evaluate()).toEqual(before)
+  })
+
+  it('obraca układ sam albo razem z telewizorem', () => {
+    atmos.layout.select('5.1.4')
+    atmos.walls.clear()
+    const parts = () => atmos.evaluate().seats[0].parts
+    const before = parts()
+    const tv = atmos.state().tv.at
+    expect(atmos.layout.rotate(2)).toMatchObject({ deg: 0, toTvDeg: 270, rotationSteps: 2 })
+    expect(atmos.state().tv.at).toMatchObject({ x: tv.x, y: tv.y })
+    atmos.undo()
+    expect(atmos.layout.rotate(2, { tv: true })).toMatchObject({ deg: 0, toTvDeg: 0, rotationSteps: 0 })
+    // Telewizor 3 m przed miejscem, teraz po prawej stronie planu; względem słuchacza nic się nie zmieniło.
+    expect(atmos.state().tv.at).toMatchObject({ x: 5.5, y: 3.1, fwd: 3, right: 0 })
+    expect(parts()).toEqual(before)
+    atmos.undo()
+    expect(atmos.state().tv.at).toEqual(tv)
+    expect(() => atmos.layout.rotate(1, { tv: 'tak' })).toThrow(AtmosError)
   })
 })

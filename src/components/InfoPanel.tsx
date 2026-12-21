@@ -26,10 +26,9 @@ const bedRange = (id: string) => {
 }
 
 const WHY: Partial<Record<Step, string>> = {
-  height: 'Dolby zaleca głośniki sufitowe co najmniej dwa razy wyżej niż uszy. Przy niskim suficie program o tym przypomni.',
   scale: 'Wybierz najdłuższy wymiar opisany na planie, np. długość ściany. Krótki odcinek, jak szerokość drzwi, łatwo zaznaczyć o kilka procent za krótko.',
   tv: `Oś zestawu jest prostopadła do ściany z telewizorem, więc głośniki stoją symetrycznie względem ścian. Ściany pokoju muszą być na planie pionowe i poziome. Od niej liczymy kąty Dolby: przednie głośniki ${bedRange('L')}, surroundy ${bedRange('Ls')}. Jeśli telewizor nie wisi na wprost kanapy, uwzględni to ocena dialogów.`,
-  walls: 'Ściany nie zmieniają oceny dźwięku. Pozwalają dosunąć głośniki do pokoju, ostrzec przed głośnikiem za ścianą i przyciąć mapę.',
+  walls: 'Ściany pozwalają dosunąć głośniki do pokoju, ostrzec przed głośnikiem za ścianą i przyciąć mapę. Nie zmieniają oceny dźwięku. Wysokość sufitu wyznacza miejsce głośników sufitowych: Dolby zaleca, żeby wisiały co najmniej dwa razy wyżej niż uszy.',
 }
 
 function RoomFacts() {
@@ -42,12 +41,12 @@ function RoomFacts() {
   return (
     <Section title="Twój pokój">
       <dl className="facts">
-        <Fact label="Plan" current={p.step === 'import'}>{p.fileName || null}</Fact>
-        <Fact label="Sufit" current={p.step === 'height'}>{m(p.ceiling)}</Fact>
-        <Fact label="Uszy" current={p.step === 'height'}>{m(p.ear)}</Fact>
-        <Fact label="Skala" current={p.step === 'scale'}>{scale && p.rulerCm ? `wzorzec ${p.rulerCm.toLocaleString('pl')} cm` : null}</Fact>
-        <Fact label="Do telewizora" current={p.step === 'tv'}>{dist ? m(dist) : null}</Fact>
+        <Fact label="Rzut" current={p.step === 'import'}>{p.plan?.blank ? 'bez rzutu' : p.fileName || null}</Fact>
+        <Fact label="Skala" current={p.step === 'scale'}>{p.plan?.blank ? 'kratka 1 m' : scale && p.rulerCm ? `wzorzec ${p.rulerCm.toLocaleString('pl')} cm` : null}</Fact>
         <Fact label="Ściany" current={p.step === 'walls'}>{walls.length ? `${walls.length} ${walls.length === 1 ? 'linia' : walls.length < 5 ? 'linie' : 'linii'}, ${m(wallsM, 1)}` : null}</Fact>
+        <Fact label="Sufit" current={p.step === 'walls'}>{m(p.ceiling)}</Fact>
+        <Fact label="Uszy" current={p.step === 'walls'}>{m(p.ear)}</Fact>
+        <Fact label="Do telewizora" current={p.step === 'tv'}>{dist ? m(dist) : null}</Fact>
         <Fact label="Układ">{layout?.name.split(' – ')[0] ?? null}</Fact>
       </dl>
       {WHY[p.step] && (

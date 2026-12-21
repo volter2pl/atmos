@@ -20,9 +20,6 @@ const num = (v: number, d = 2) =>
 
 // ---------------------------------------------------------------- lewy panel: ustawienia
 
-/** Następna wielokrotność 90° (rotation liczy się w krokach po 45°; nieparzyste mogą pochodzić ze starszych projektów i API). */
-const quarterTurn = (rotation: number, dir: 1 | -1) => (rotation + dir * (rotation % 2 ? 1 : 2) + 8) % 8
-
 export function DesignConfig() {
   const p = useProject()
   const skewed = p.tv && p.listener && headingError(systemHeading(p), roomAxis(p.tv, p.listener)) > 0.5
@@ -39,10 +36,13 @@ export function DesignConfig() {
           <Section title="Ustawienie">
             <Stack gap="md">
               <Group justify="space-between" wrap="nowrap" gap="xs">
-                <Text size="sm" fw={500}>Obróć zestaw</Text>
+                <div>
+                  <Text size="sm" fw={500}>Obróć zestaw</Text>
+                  <Text size="xs" c="dimmed">z telewizorem</Text>
+                </div>
                 <Group gap={6} wrap="nowrap">
-                  <Button variant="default" size="xs" leftSection={<IconRotate2 size={16} />} aria-label="Obróć układ o −90°" onClick={() => p.patch({ rotation: quarterTurn(p.rotation, -1) })}>−90°</Button>
-                  <Button variant="default" size="xs" leftSection={<IconRotateClockwise2 size={16} />} aria-label="Obróć układ o +90°" onClick={() => p.patch({ rotation: quarterTurn(p.rotation, 1) })}>+90°</Button>
+                  <Button variant="default" size="xs" leftSection={<IconRotate2 size={16} />} aria-label="Obróć zestaw z telewizorem o −90°" onClick={() => p.rotateSystem(-2, true)}>−90°</Button>
+                  <Button variant="default" size="xs" leftSection={<IconRotateClockwise2 size={16} />} aria-label="Obróć zestaw z telewizorem o +90°" onClick={() => p.rotateSystem(2, true)}>+90°</Button>
                 </Group>
               </Group>
               {skewed && (

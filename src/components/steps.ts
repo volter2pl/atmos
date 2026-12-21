@@ -1,4 +1,4 @@
-import { pxPerM, STEPS, useProject, type Step } from '../store'
+import { pxPerM, stepsOf, useProject, type Step } from '../store'
 
 export interface StepInfo {
   id: Step
@@ -11,19 +11,18 @@ export interface StepInfo {
 }
 
 export const STEP_INFO: Record<Step, StepInfo> = {
-  import: { id: 'import', label: 'Plan', title: 'Plan pomieszczenia', lead: 'Wczytaj rzut z PDF lub obrazu albo zapisany wcześniej projekt.' },
-  height: { id: 'height', label: 'Pokój', title: 'Wysokość pokoju', lead: 'Od wysokości sufitu zależą kąty głośników sufitowych i odbicia od sufitu.' },
+  import: { id: 'import', label: 'Rzut', title: 'Rzut pomieszczenia', lead: 'Wczytaj rzut z PDF lub obrazu albo zapisany wcześniej projekt. Możesz też zacząć bez rzutu.' },
   scale: {
-    id: 'scale', label: 'Skala', title: 'Skala planu',
-    lead: 'Zaznacz na planie początek i koniec znanego wymiaru, a potem wpisz jego długość. Im dłuższy odcinek, tym dokładniejsza skala.',
+    id: 'scale', label: 'Skala', title: 'Skala rzutu',
+    lead: 'Zaznacz na rzucie początek i koniec znanego wymiaru, a potem wpisz jego długość. Im dłuższy odcinek, tym dokładniejsza skala.',
+  },
+  walls: {
+    id: 'walls', label: 'Pokój', title: 'Pokój',
+    lead: 'Klikaj kolejne narożniki ścian wokół miejsca odsłuchu. Zamiast drugiego kliknięcia możesz wskazać myszą kierunek, wpisać długość w centymetrach i nacisnąć Enter.',
   },
   tv: {
     id: 'tv', label: 'Telewizor', title: 'Telewizor i miejsce',
     lead: 'Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oś zestawu ułoży się równolegle do ścian, nawet gdy kanapa nie stoi na wprost ekranu.',
-  },
-  walls: {
-    id: 'walls', label: 'Ściany', title: 'Ściany',
-    lead: 'Klikaj kolejne narożniki ścian wokół miejsca odsłuchu. W przejściach zostaw przerwę. Ten krok możesz pominąć.',
   },
   design: {
     id: 'design', label: 'Głośniki', title: 'Głośniki',
@@ -38,23 +37,22 @@ export function useSteps() {
   const placed = p.tv !== null && p.listener !== null
   const ready: Record<Step, boolean> = {
     import: true,
-    height: p.plan !== null,
-    scale: p.plan !== null,
+    scale: p.plan !== null && !p.plan.blank,
+    walls: scale !== null,
     tv: scale !== null,
-    walls: scale !== null && placed,
     design: scale !== null && placed,
   }
   const done: Record<Step, boolean> = {
     import: p.plan !== null,
-    height: p.plan !== null && STEPS.indexOf(p.step) > 1,
     scale: scale !== null,
-    tv: placed,
     walls: p.walls.length > 0,
+    tv: placed,
     design: p.layoutId !== null,
   }
-  const index = STEPS.indexOf(p.step)
+  const steps = stepsOf(p)
+  const index = steps.indexOf(p.step)
   const go = (step: Step) => ready[step] && p.patch({ step, measuring: false })
-  const prev = index > 0 ? STEPS[index - 1] : null
-  const next = index < STEPS.length - 1 ? STEPS[index + 1] : null
-  return { step: p.step, index, ready, done, go, prev, next }
+  const prev = index > 0 ? steps[index - 1] : null
+  const next = index < steps.length - 1 ? steps[index + 1] : null
+  return { step: p.step, steps, index, ready, done, go, prev, next }
 }

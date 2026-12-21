@@ -1,6 +1,6 @@
 import { Alert, Button, Group, NumberInput } from '@mantine/core'
 import { Dropzone } from '@mantine/dropzone'
-import { IconFileUpload } from '@tabler/icons-react'
+import { IconFileUpload, IconPencil } from '@tabler/icons-react'
 import { useRef, useState } from 'react'
 import { LEVEL_COLOR } from '../heatmap'
 import { importPlan } from '../planImport'
@@ -11,6 +11,7 @@ import { useProject } from '../store'
 export function Welcome() {
   const setPlan = useProject((s) => s.setPlan)
   const openProject = useProject((s) => s.openProject)
+  const startBlank = useProject((s) => s.startBlank)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [multi, setMulti] = useState<{ file: File; pages: number } | null>(null)
@@ -41,7 +42,7 @@ export function Welcome() {
           Wczytaj plan salonu i wskaż telewizor oraz kanapę. Program rozstawi głośniki według kątów Dolby i pokaże, gdzie będzie dobrze słychać.
         </p>
         <ol className="welcome-steps">
-          <li>Wczytaj plan i zaznacz jeden znany wymiar.</li>
+          <li>Wczytaj rzut i zaznacz jeden znany wymiar albo narysuj pokój od zera.</li>
           <li>Wskaż telewizor i miejsce, z którego oglądasz.</li>
           <li>Przesuwaj głośniki i patrz, jak zmienia się mapa odsłuchu.</li>
         </ol>
@@ -65,6 +66,14 @@ export function Welcome() {
             <Button size="md" onClick={() => openRef.current?.()} style={{ pointerEvents: 'all' }}>Wybierz plik</Button>
           </div>
         </Dropzone>
+
+        <div className="no-plan">
+          <div className="drop-text">
+            <strong>Nie masz rzutu?</strong>
+            <span>Narysuj ściany na pustym arkuszu. Z rzutem będzie szybciej i dokładniej.</span>
+          </div>
+          <Button variant="default" leftSection={<IconPencil size={17} />} disabled={busy} onClick={startBlank}>Zacznij bez rzutu</Button>
+        </div>
 
         {multi && (
           <Group align="end" mt="md">

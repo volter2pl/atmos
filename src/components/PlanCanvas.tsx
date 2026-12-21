@@ -10,7 +10,8 @@ import {
 import { getLayout, type SpeakerDef } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
 import { ENABLED, reflectionAt } from '../acoustics/reflection'
-import { isBlocked, wallDistances } from '../acoustics/walls'
+import { isBlocked, pointToward, snapToSheet, wallDistances } from '../acoustics/walls'
+import { tvWallDistances } from '../analysis'
 import { LEVEL_NAME, personName, type Person } from '../acoustics/seats'
 import { LEVEL_COLOR, LEVEL_INK, paintGrid } from '../heatmap'
 import { createMeasure, lengthM, pickAnchor, resolveMeasure, type Anchor, type WallLine } from '../measures'
@@ -27,6 +28,8 @@ const BLOCKED = '#b91c1c'
 const SNAP_PX = 22
 /** Zasięg przyciągania głośnika centralnego do osi i do telewizora [px ekranu] */
 const CENTER_SNAP_PX = 10
+/** Zaokrąglenie długości ściany rysowanej na pustym arkuszu [m] */
+const SHEET_STEP = 0.05
 const cm = (m: number) => `${Math.round(m * 100)} cm`
 /** Obraca wektor o deg stopni (zgodnie z ruchem wskazówek zegara na ekranie, bo oś y idzie w dół). */
 const turn = (v: Point, deg: number): Point => {
@@ -47,6 +50,9 @@ export function PlanCanvas() {
   const [measureStart, setMeasureStart] = useState<Anchor | null>(null)
   const [active, setActive] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [tvHover, setTvHover] = useState(false)
+  /** Długość ściany wpisywana z klawiatury [cm] */
+  const [typed, setTyped] = useState('')
   const plan = p.plan!
   const scale = pxPerMOf(p)
   const heading = systemHeading(p)
@@ -60,7 +66,7 @@ export function PlanCanvas() {
     void createImageBitmap(plan.blob).then((b) => live && setImg(b))
     return () => { live = false }
   }, [plan.blob])
-  useEffect(() => setPending(null), [p.step])
+  useEffect(() => { setPending(null); setTvHover(false); setTyped('') }, [p.step])
   useEffect(() => {
     if (!p.measuring) return setMeasureStart(null)
     const onKey = (e: KeyboardEvent) => {
@@ -74,11 +80,12 @@ export function PlanCanvas() {
 
   const fit = useCallback(() => {
     if (!width || !height) return
-    const [pw, ph] = rot % 180 ? [plan.height, plan.width] : [plan.width, plan.height]
+    const box = planBox()
+    const [pw, ph] = rot % 180 ? [box.h, box.w] : [box.w, box.h]
     const s = Math.min(width / pw, height / ph) * 0.96
-    const c = turn({ x: (plan.width / 2) * s, y: (plan.height / 2) * s }, rot)
+    const c = turn({ x: (box.x + box.w / 2) * s, y: (box.y + box.h / 2) * s }, rot)
     setView({ scale: s, x: width / 2 - c.x, y: height / 2 - c.y })
-  }, [width, height, plan.width, plan.height, rot])
+  }, [width, height, plan, rot])
   useEffect(fit, [fit])
 
   const zoomAt = (cx: number, cy: number, factor: number) =>
@@ -102,19 +109,49 @@ export function PlanCanvas() {
   const wallEnd = activeWall?.points.at(-1)
   const wallVertices = p.walls.flatMap((w) => w.points)
   /** Chwyta istniejący narożnik, a poza nim prostuje do pionu i poziomu. */
-  const wallPoint = (pt: Point): Point =>
-    wallVertices.find((v) => Math.hypot(v.x - pt.x, v.y - pt.y) < 12 * u) ?? (wallEnd ? snapTo(wallEnd, pt) : pt)
-  const { finishWall, undoWallPoint } = p
+  const wallPoint = (pt: Point): Point => {
+    const corner = wallVertices.find((v) => Math.hypot(v.x - pt.x, v.y - pt.y) < 12 * u)
+    if (corner) return corner
+    const q = wallEnd ? snapTo(wallEnd, pt) : pt
+    return plan.blank && scale ? snapToSheet(q, wallEnd, wallVertices, 10 * u, SHEET_STEP * scale) : q
+  }
+  const typedCm = Number(typed.replace(',', '.')) || 0
+  /** Koniec ściany o wpisanej długości, w kierunku wskazanym myszą; null, gdy brakuje długości lub kierunku. */
+  const typedEnd = wallEnd && cursor && scale && typedCm > 0 ? pointToward(wallEnd, snapTo(wallEnd, cursor), (typedCm / 100) * scale) : null
+  const addWall = (q: Point) => {
+    setTyped('')
+    const first = activeWall && activeWall.points.length > 2 ? activeWall.points[0] : null
+    // Wpisane długości, które wracają do pierwszego narożnika, zamykają pokój mimo zaokrągleń.
+    const closes = first !== null && Math.hypot(q.x - first.x, q.y - first.y) < 0.01 * (scale ?? 1)
+    p.addWallPoint(closes ? first : q)
+    if (closes) p.finishWall()
+  }
+  const { finishWall } = p
+  useEffect(() => (p.step === 'walls' ? () => finishWall() : undefined), [p.step, finishWall])
+  const onWallKey = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'Escape') return typed ? setTyped('') : finishWall()
+    if (e.key === 'Backspace') {
+      e.preventDefault()
+      return typed ? setTyped(typed.slice(0, -1)) : p.undoWallPoint()
+    }
+    if (!wallEnd) return
+    if (e.key === 'Enter' && typed) {
+      e.preventDefault() // fokus mógł zostać na przycisku „Dalej”
+      if (typedEnd) addWall(typedEnd)
+      return
+    }
+    const next = typed + e.key.replace('.', ',')
+    if (e.key.length === 1 && /^\d{1,4}(,\d?)?$/.test(next)) { e.preventDefault(); setTyped(next) }
+  }
+  const wallKey = useRef(onWallKey)
+  useEffect(() => { wallKey.current = onWallKey })
   useEffect(() => {
     if (p.step !== 'walls') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
-      if (e.key === 'Escape') finishWall()
-      if (e.key === 'Backspace') { e.preventDefault(); undoWallPoint() }
-    }
+    const onKey = (e: KeyboardEvent) => wallKey.current(e)
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); finishWall() }
-  }, [p.step, finishWall, undoWallPoint])
+    return () => window.removeEventListener('keydown', onKey)
+  }, [p.step])
 
   const onClick = () => {
     const pt = pointer()
@@ -129,13 +166,13 @@ export function PlanCanvas() {
     }
     if (!drawing) return
     if (p.step === 'walls') {
+      // Klawisze mają trafiać do rysowania, a nie do pola albo przycisku w panelu.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      if (typedEnd) return addWall(typedEnd)
       const q = wallPoint(pt)
       // Ponowne kliknięcie końca (także dwuklik) zamyka linię.
-      if (wallEnd && Math.hypot(q.x - wallEnd.x, q.y - wallEnd.y) < 8 * u) return p.finishWall()
-      const closes = activeWall && activeWall.points.length > 2 && q === activeWall.points[0]
-      p.addWallPoint(q)
-      if (closes) p.finishWall()
-      return
+      if (wallEnd && Math.hypot(q.x - wallEnd.x, q.y - wallEnd.y) < 8 * u) { setTyped(''); return p.finishWall() }
+      return addWall(q)
     }
     if (!pending) return setPending(pt)
     // Telewizor: miejsce zostaje tam, gdzie kliknięto; równolegle do ścian układa się sama oś (roomAxis).
@@ -162,13 +199,15 @@ export function PlanCanvas() {
   )
 
   let probe: Quality | null = null
-  if (design && !measuring && cursor && !dragging && !active && evaluate && grid) {
+  if (design && !measuring && cursor && !dragging && !active && !tvHover && evaluate && grid) {
     const l = planToLocal(cursor, p.listener!, heading, scale)
     const j = Math.round((l.fwd - grid.fwd0) / grid.step)
     const i = Math.round((l.right - grid.right0) / grid.step)
     if (i >= 0 && j >= 0 && i < grid.cols && j < grid.rows && grid.inside[j * grid.cols + i]) probe = evaluate(l.fwd, l.right)
   }
 
+  /** Wymiary od telewizora do ścian: po najechaniu i podczas przeciągania */
+  const tvDistances = tvHover && !measuring && !pending && (p.step === 'tv' || p.step === 'design') ? tvWallDistances(p) : []
   const activeDef = layout?.speakers.find((s) => s.id === active)
   const hoverAnchor = measuring && cursor ? pick(cursor) : null
   const snapped = hoverAnchor && 'speaker' in hoverAnchor ? spk[hoverAnchor.speaker] : null
@@ -186,7 +225,7 @@ export function PlanCanvas() {
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0, cursor: drawing || measuring ? 'crosshair' : 'grab' }}>
       {measuring && <Hint>{measureStart ? 'Kliknij koniec miarki. Esc anuluje' : 'Kliknij ścianę lub głośnik, od którego mierzysz. Esc kończy'}</Hint>}
-      {drawing && <Hint>{hintFor(p.step, pending !== null || Boolean(activeWall))}</Hint>}
+      {drawing && <Hint>{typed ? typedHint(typed, typedEnd !== null) : hintFor(p.step, pending !== null || Boolean(activeWall), plan.blank)}</Hint>}
       {width > 0 && height > 0 && (
         <Stage
           ref={stageRef} width={width} height={height} scaleX={view.scale} scaleY={view.scale} x={view.x} y={view.y} rotation={rot} draggable
@@ -197,7 +236,7 @@ export function PlanCanvas() {
             zoomAt(c.x, c.y, Math.exp(-e.evt.deltaY * 0.0012))
           }}
           onClick={onClick} onTap={onClick}
-          onMouseMove={() => setCursor(pointer())} onMouseLeave={() => setCursor(null)}
+          onMouseMove={() => setCursor(pointer())} onMouseLeave={() => { if (!typed) setCursor(null) }}
         >
           <Layer>
             <Shape
@@ -208,7 +247,8 @@ export function PlanCanvas() {
                 c.imageSmoothingQuality = 'high'
                 c.fillStyle = '#fff'
                 c.fillRect(0, 0, plan.width, plan.height)
-                if (img) c.drawImage(img, 0, 0)
+                if (plan.blank) drawGrid(c, plan.width, plan.height, scale, u)
+                else if (img) c.drawImage(img, 0, 0)
                 if (!design || !grid || !raster) return
                 c.save()
                 c.translate(p.listener!.x, p.listener!.y)
@@ -231,18 +271,19 @@ export function PlanCanvas() {
             />
           </Layer>
           <Layer>
-            {(p.step === 'walls' || p.step === 'design') && p.walls.map((w) => (
+            {(p.step === 'walls' || p.step === 'tv' || p.step === 'design') && p.walls.map((w) => (
               <KGroup key={w.id} listening={false}>
                 <Line points={w.points.flatMap((q) => [q.x, q.y])} stroke={WALL} strokeWidth={(p.hoverWall === w.id ? 6 : 3) * u} lineJoin="round" opacity={p.step === 'walls' ? 1 : 0.6} />
                 {p.step === 'walls' && w.points.map((q, i) => <Circle key={i} {...q} radius={4 * u} fill="#fff" stroke={WALL} strokeWidth={2 * u} />)}
               </KGroup>
             ))}
             {p.step === 'walls' && cursor && (() => {
-              const q = wallPoint(cursor)
+              const q = typedEnd ?? wallPoint(cursor)
               return (
                 <KGroup listening={false}>
                   {wallEnd && <Line points={[wallEnd.x, wallEnd.y, q.x, q.y]} stroke={WALL} strokeWidth={2 * u} dash={[6 * u, 4 * u]} />}
                   <Circle {...q} radius={5 * u} fill={WALL} />
+                  {wallEnd && scale && <WallLength a={wallEnd} b={q} scale={scale} u={u} rot={rot} live />}
                 </KGroup>
               )
             })()}
@@ -258,6 +299,7 @@ export function PlanCanvas() {
               <Tv
                 at={p.tv} heading={p.heading} inches={p.tvInches} pxPerM={scale} u={u} rot={rot}
                 draggable={p.step === 'design' && !measuring} onMove={(tv) => p.patch({ tv })} onActive={setDragging}
+                hoverable={!measuring && p.step !== 'walls'} onHover={(on) => { if (!dragging) setTvHover(on) }}
               />
             )}
             {p.step === 'tv' && p.tv && p.listener && !pending && (
@@ -347,6 +389,13 @@ export function PlanCanvas() {
                 {snapped && <Circle {...snapped} radius={22 * u} stroke={MEASURE} strokeWidth={3 * u} listening={false} />}
               </KGroup>
             )}
+            {/* Wymiary na wierzchu, żeby telewizor i głośniki ich nie zasłaniały. */}
+            {p.step === 'walls' && scale && p.walls.flatMap((w) => w.points.slice(1).map((q, i) => (
+              <WallLength key={`${w.id}-${i}`} a={w.points[i]} b={q} scale={scale} u={u} rot={rot} />
+            )))}
+            {tvDistances.map((d, i) => (
+              <Ruler key={`tv-${i}`} u={u} rot={rot} color={WALL} label={cm(d.distance)} a={p.tv!} b={localToPlan(d.foot, p.listener!, heading, scale!)} />
+            ))}
           </Layer>
         </Stage>
       )}
@@ -396,9 +445,42 @@ function Axis({ listener, tv, heading, u, rot }: { listener: Point; tv: Point; h
   )
 }
 
-const hintFor = (step: string, started: boolean) =>
+/** Obszar pokazywany po „Dopasuj do okna” [px planu]: cały rzut, a na pustym arkuszu to, co już narysowano. */
+function planBox() {
+  const p = useProject.getState()
+  const plan = p.plan!
+  const k = pxPerMOf(p)
+  if (!plan.blank || !k) return { x: 0, y: 0, w: plan.width, h: plan.height }
+  const pts = [...p.walls.flatMap((w) => w.points), ...(p.tv ? [p.tv] : []), ...(p.listener ? [p.listener] : [])]
+  const center = { x: plan.width / 2, y: plan.height / 2 }
+  // Bez ścian: wycinek 8 × 6 m, w którym mieści się typowy salon.
+  if (!p.walls.length) pts.push({ x: center.x - 3 * k, y: center.y - 2 * k }, { x: center.x + 3 * k, y: center.y + 2 * k })
+  const [xs, ys] = [pts.map((q) => q.x), pts.map((q) => q.y)]
+  const [x, y] = [Math.min(...xs) - k, Math.min(...ys) - k]
+  return { x, y, w: Math.max(...xs) + k - x, h: Math.max(...ys) + k - y }
+}
+
+/** Kratka pustego arkusza: co 1 m, a w zbliżeniu także co 0,5 m. */
+function drawGrid(c: CanvasRenderingContext2D, w: number, h: number, scale: number | null, u: number) {
+  if (!scale) return
+  const lines = (step: number, color: string) => {
+    c.beginPath()
+    for (let x = 0; x <= w; x += step) { c.moveTo(x, 0); c.lineTo(x, h) }
+    for (let y = 0; y <= h; y += step) { c.moveTo(0, y); c.lineTo(w, y) }
+    c.strokeStyle = color
+    c.lineWidth = u
+    c.stroke()
+  }
+  if (scale / 2 > 24 * u) lines(scale / 2, '#eef2f7')
+  lines(scale, '#cfd9e6')
+}
+
+const typedHint = (typed: string, ready: boolean) =>
+  `Długość ściany: ${typed} cm. ${ready ? 'Enter wstawia, Esc kasuje' : 'Wskaż myszą kierunek'}`
+
+const hintFor = (step: string, started: boolean, blank = false) =>
   step === 'walls'
-    ? started ? 'Kliknij kolejny narożnik. Esc kończy linię, Backspace cofa' : 'Kliknij początek ściany'
+    ? started ? 'Kliknij narożnik lub wpisz długość w cm. Esc kończy' : `Kliknij początek ściany${blank ? '. Kratka ma 1 m' : ''}`
     : step === 'scale'
     ? started ? 'Kliknij koniec wymiaru' : 'Kliknij początek znanego wymiaru na planie'
     : started ? 'Kliknij miejsce, z którego oglądasz – strzałka wskaże telewizor' : 'Kliknij środek telewizora'
@@ -427,16 +509,34 @@ function Ruler({ a, b, u, rot = 0, label, color = TOOL, bold }: { a: Point; b: P
   )
 }
 
-function Tv({ at, heading, inches, pxPerM, u, rot, draggable, onMove, onActive }: {
+/** Długość odcinka ściany na środku linii; na bardzo krótkich odcinkach pojawia się po przybliżeniu. */
+function WallLength({ a, b, scale, u, rot, live }: { a: Point; b: Point; scale: number; u: number; rot: number; live?: boolean }) {
+  const px = Math.hypot(b.x - a.x, b.y - a.y)
+  if (px < (live ? 4 : 28) * u) return null
+  const text = cm(px / scale)
+  const w = (text.length * 7.4 + 12) * u
+  const h = 20 * u
+  // Krótki odcinek: etykieta obok linii, żeby nie zasłaniała narożników.
+  const n = px < 76 * u ? 24 * u : 0
+  const mid = { x: (a.x + b.x) / 2 - ((b.y - a.y) / px) * n * 1.4, y: (a.y + b.y) / 2 + ((b.x - a.x) / px) * n }
+  return (
+    <KGroup {...mid} rotation={-rot} listening={false}>
+      <Rect x={-w / 2} y={-h / 2} width={w} height={h} fill={live ? WALL : '#fff'} stroke={WALL} strokeWidth={u} cornerRadius={4 * u} />
+      <KText text={text} x={-w / 2} y={-h / 2} width={w} height={h} align="center" verticalAlign="middle" fontSize={13 * u} fontStyle="bold" fill={live ? '#fff' : WALL} />
+    </KGroup>
+  )
+}
+
+function Tv({ at, heading, inches, pxPerM, u, rot, draggable, hoverable, onMove, onActive, onHover }: {
   at: Point; heading: number; inches: number; pxPerM: number | null; u: number; rot: number
-  draggable: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
+  draggable: boolean; hoverable: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void; onHover: (on: boolean) => void
 }) {
   const w = pxPerM ? inches * 0.0254 * (16 / Math.hypot(16, 9)) * pxPerM : 60 * u
   const t = 6 * u
   return (
     <KGroup
-      name="tv" x={at.x} y={at.y} rotation={toDeg(heading)} listening={draggable} draggable={draggable}
-      onMouseEnter={(e) => setCursorStyle(e, 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      name="tv" x={at.x} y={at.y} rotation={toDeg(heading)} listening={draggable || hoverable} draggable={draggable}
+      onMouseEnter={(e) => { if (draggable) setCursorStyle(e, 'move'); onHover(true) }} onMouseLeave={(e) => { setCursorStyle(e, ''); onHover(false) }}
       onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
       onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
     >

@@ -4,7 +4,7 @@ import { IconArrowBackUp, IconArrowForwardUp, IconCheck, IconDownload, IconHelpC
 import { useEffect, useRef, useState } from 'react'
 import { redo, revertToFile, undo, useHistory } from '../history'
 import { downloadProject } from '../projectFile'
-import { differsFromFile, STEPS, useProject } from '../store'
+import { differsFromFile, useProject } from '../store'
 import { HelpModal } from './HelpModal'
 import { STEP_INFO, useSteps } from './steps'
 
@@ -32,7 +32,7 @@ export function TopBar() {
 }
 
 function Stepper() {
-  const { step, index, ready, done, go } = useSteps()
+  const { step, steps, index, ready, done, go } = useSteps()
   const nav = useRef<HTMLElement>(null)
   // Na wąskim ekranie pasek się przewija: bieżący krok ma być widoczny.
   useEffect(() => {
@@ -43,7 +43,7 @@ function Stepper() {
   return (
     <nav className="stepper" aria-label="Kroki projektu" ref={nav}>
       <ol>
-        {STEPS.map((id, i) => {
+        {steps.map((id, i) => {
           const state = id === step ? 'current' : done[id] ? 'done' : i < index ? 'skipped' : 'todo'
           return (
             <li key={id} data-state={state}>

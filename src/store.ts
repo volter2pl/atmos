@@ -1,17 +1,20 @@
 import { createStore, del, get, set } from 'idb-keyval'
 import { create } from 'zustand'
 import {
-  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, type Placements, type Point,
+  defaultPlacements, heightAboveEars, localToPlan, movePlacement, planToLocal, roomAxis, setModuleHeight, snapModules, toDeg, toRad, wrapDeg, type Placements, type Point,
 } from './acoustics/geometry'
 import { getLayout } from './acoustics/layouts'
 import { PERSON_SPACING, type Person } from './acoustics/seats'
 import { rotateHeading, toSources, type Source } from './acoustics/model'
 import { fitToWalls, isBlocked, toSegments, type Segment, type Wall } from './acoustics/walls'
 import { createMeasure, type Anchor, type Measure, type SpeakerPoints } from './measures'
+import { BLANK_SCALE, blankPlan } from './blankPlan'
 import type { ImportedPlan } from './planImport'
 
-export type Step = 'import' | 'height' | 'scale' | 'tv' | 'walls' | 'design'
-export const STEPS: Step[] = ['import', 'height', 'scale', 'tv', 'walls', 'design']
+export type Step = 'import' | 'scale' | 'walls' | 'tv' | 'design'
+export const STEPS: Step[] = ['import', 'scale', 'walls', 'tv', 'design']
+/** Kroki bieżącego projektu: pusty arkusz ma gotową skalę. */
+export const stepsOf = (p: Pick<Project, 'plan'>) => (p.plan?.blank ? STEPS.filter((s) => s !== 'scale') : STEPS)
 
 export interface Project {
   step: Step
@@ -81,12 +84,16 @@ export const differsFromFile = (p: Project & Ui) =>
 /** Najdalszy krok, dla którego są już dane; bieżący krok nie może go wyprzedzać. */
 export function clampStep(p: Project): Step {
   const last: Step = !p.plan ? 'import' : pxPerM(p) === null ? 'scale' : !p.tv || !p.listener ? 'tv' : 'design'
-  return STEPS[Math.min(STEPS.indexOf(p.step), STEPS.indexOf(last))]
+  // 'height' to osobny krok wysokości ze starszych projektów; dziś wysokość jest w kroku pokoju.
+  const wanted: Step = (p.step as string) === 'height' || (p.step === 'scale' && p.plan?.blank) ? 'walls' : p.step
+  return STEPS[Math.min(STEPS.indexOf(wanted), STEPS.indexOf(last))]
 }
 
 interface Actions {
   patch: (p: Partial<Project & Ui>) => void
   setPlan: (plan: ImportedPlan, fileName: string) => void
+  /** Nowy projekt bez rzutu: pusty arkusz z gotową skalą, od razu do rysowania ścian */
+  startBlank: () => void
   openProject: (project: Project) => void
   /** Wraca do stanu z ostatnio wczytanego lub wyeksportowanego pliku (widok zostaje obrócony jak był) */
   revertToFile: () => void
@@ -97,6 +104,8 @@ interface Actions {
   /** axis 'room' (domyślnie): oś w pionie albo poziomie rzutu; 'tv': dokładnie na telewizor */
   setView: (tv: Point, listener: Point, axis?: 'room' | 'tv') => void
   moveListener: (listener: Point) => void
+  /** Obraca zestaw o kroki × 45°; withTv: telewizor obraca się razem z nim wokół miejsca odsłuchu, więc oceny dialogów się nie zmieniają */
+  rotateSystem: (steps: number, withTv: boolean) => void
   selectLayout: (id: string) => void
   moveSpeaker: (id: string, fwd: number, right: number) => void
   /** Wysokość przetwornika Atmos Enabled nad podłogą [m]; id = null – wszystkie moduły */
@@ -168,8 +177,9 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
   patch: (p) => setState(p),
   setPlan: (plan, fileName) => {
     const { ceiling, ear, tvInches } = getState()
-    setState({ ...initial, ...ui, ceiling, ear, tvInches, plan, fileName, step: 'height' })
+    setState({ ...initial, ...ui, ceiling, ear, tvInches, plan, fileName, ...(plan.blank ? { ...BLANK_SCALE, step: 'walls' } : { step: 'scale' }) })
   },
+  startBlank: () => getState().setPlan(blankPlan(), ''),
   openProject: (project) => setState({ ...project, ...ui, fileState: settingsOf(project) }),
   revertToFile: () => {
     const { fileState, plan } = getState()
@@ -194,6 +204,13 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const { tv, listener: prev, tvFollows } = getState()
     const follow = tvFollows && tv && prev
     setState({ listener, ...(follow ? { tv: { x: tv.x + listener.x - prev.x, y: tv.y + listener.y - prev.y } } : {}) })
+  },
+  rotateSystem: (steps, withTv) => {
+    const { tv, listener, heading, rotation } = getState()
+    if (!withTv || !tv || !listener) return setState({ rotation: (((rotation + steps) % 8) + 8) % 8 })
+    // Obrót sztywny: rotation (odchylenie zestawu od osi telewizora) zostaje, obraca się oś i sam telewizor.
+    const l = planToLocal(tv, listener, 0, 1)
+    setState({ heading: toRad(wrapDeg(toDeg(heading) + 45 * steps)), tv: localToPlan(l, listener, toRad(45 * steps), 1) })
   },
   selectLayout: (layoutId) => setState({ layoutId, ...withDefaults({ ...getState(), layoutId }) }),
   moveSpeaker: (id, fwd, right) => {
@@ -293,9 +310,10 @@ export async function restoreProject() {
       planId = saved.planId ?? ''
       const raw = localStorage.getItem(SETTINGS_KEY)
       const local = raw ? (JSON.parse(raw) as { planId: string; settings: Settings }) : null
-      const settings = local && local.planId === planId ? local.settings : { step: 'height' as Step, ...saved }
+      const settings = local && local.planId === planId ? local.settings : { step: 'scale' as Step, ...saved }
       const file = await get<{ planId: string; settings: Settings }>(FILE_STATE_KEY, db).catch(() => undefined)
-      useProject.setState({ ...initial, ...settings, plan: saved.plan, fileState: file?.planId === planId ? file.settings : null })
+      const project: Project = { ...initial, ...settings, plan: saved.plan }
+      useProject.setState({ ...project, step: clampStep(project), fileState: file?.planId === planId ? file.settings : null })
     }
   } catch (e) {
     console.warn('Nie udało się odczytać zapisanego projektu', e)

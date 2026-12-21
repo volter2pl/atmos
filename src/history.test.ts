@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { redo, revertToFile, undo, useHistory } from './history'
 import { differsFromFile, initial, useProject, type Project } from './store'
 
-const project = (): Project => ({ ...initial, plan: { blob: new Blob(), width: 100, height: 100, pages: 1 }, step: 'height', ceiling: 2.5 })
+const project = (): Project => ({ ...initial, plan: { blob: new Blob(), width: 100, height: 100, pages: 1 }, step: 'scale', ceiling: 2.5 })
 
 describe('historia zmian', () => {
   beforeEach(() => {
@@ -28,7 +28,7 @@ describe('historia zmian', () => {
 
   it('nowa zmiana po cofnięciu kasuje ponawianie, a krok kreatora nie jest zmianą', () => {
     const { patch } = useProject.getState()
-    patch({ step: 'scale' })
+    patch({ step: 'walls' })
     expect(useHistory.getState().past).toHaveLength(0)
     patch({ ceiling: 3 })
     undo()
@@ -37,10 +37,10 @@ describe('historia zmian', () => {
   })
 
   it('przywraca stan z pliku', () => {
-    useProject.getState().patch({ ceiling: 3, step: 'scale' })
+    useProject.getState().patch({ ceiling: 3, step: 'walls' })
     expect(differsFromFile(useProject.getState())).toBe(true)
     revertToFile()
-    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, step: 'height' })
+    expect(useProject.getState()).toMatchObject({ ceiling: 2.5, step: 'scale' })
     expect(differsFromFile(useProject.getState())).toBe(false)
     undo()
     expect(useProject.getState().ceiling).toBe(3)

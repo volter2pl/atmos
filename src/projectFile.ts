@@ -2,6 +2,7 @@ import { constrain, defaultPlacements, heightAboveEars, placementToLocal, snapMo
 import { getLayout } from './acoustics/layouts'
 import { NAME_LENGTH, type Person } from './acoustics/seats'
 import type { Wall } from './acoustics/walls'
+import { BLANK_SCALE } from './blankPlan'
 import type { Anchor, Measure, WallLine } from './measures'
 import { clampStep, initial, MAX_PEOPLE, STEPS, type Project } from './store'
 
@@ -19,8 +20,8 @@ export class ProjectFileError extends Error {}
 export async function serializeProject(p: Project): Promise<string> {
   if (!p.plan) throw new ProjectFileError('Brak planu do wyeksportowania.')
   const settings = Object.fromEntries(Object.keys(initial).filter((k) => k !== 'plan').map((k) => [k, p[k as keyof Project]]))
-  const { blob, width, height } = p.plan
-  const plan = { type: blob.type, width, height, data: toBase64(new Uint8Array(await blob.arrayBuffer())) }
+  const { blob, width, height, blank } = p.plan
+  const plan = { type: blob.type, width, height, data: toBase64(new Uint8Array(await blob.arrayBuffer())), ...(blank ? { blank } : {}) }
   return JSON.stringify({ format: FORMAT, version: VERSION, settings, plan })
 }
 
@@ -53,14 +54,17 @@ export function parseProject(text: string): Project {
 
   const ruler = obj(s.ruler)
   const [a, b] = [point(ruler?.a), point(ruler?.b)]
+  const blank = img.blank === true
   const p: Project = {
     ...initial,
-    plan: { blob: new Blob([bytes], { type: img.type as string }), width, height, pages: 1 },
+    plan: { blob: new Blob([bytes], { type: img.type as string }), width, height, pages: 1, ...(blank ? { blank } : {}) },
     fileName: typeof s.fileName === 'string' ? s.fileName.slice(0, 200) : '',
     ceiling: num(s.ceiling, 1.8, 8) ?? initial.ceiling,
     ear: num(s.ear, 0.6, 1.6) ?? initial.ear,
     ruler: a && b ? { a, b } : null,
     rulerCm: num(s.rulerCm, 0.1, 10000),
+    // Pusty arkusz ma stałą skalę i nie ma kroku, w którym dałoby się ją poprawić.
+    ...(blank ? BLANK_SCALE : {}),
     tv: point(s.tv),
     tvInches: num(s.tvInches, 20, 200) ?? initial.tvInches,
     listener: point(s.listener),
@@ -94,7 +98,7 @@ export function parseProject(text: string): Project {
     p.placements = p.enabledIntegrated ? snapModules(layout, placements, h) : placements
   }
   // Nie wpuszczamy do kroku, dla którego brakuje danych.
-  const step = STEPS.find((x) => x === s.step)
+  const step = s.step === 'height' ? 'walls' : STEPS.find((x) => x === s.step)
   p.step = clampStep({ ...p, step: !step || step === 'import' ? 'design' : step })
   return p
 }

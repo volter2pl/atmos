@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultPlacements, heightAboveEars, placementToLocal } from './geometry'
 import { LAYOUTS } from './layouts'
 import { computeGrid } from './model'
-import { CLEARANCE, fitToWalls, isBlocked, toSegments, wallDistances, type Segment, type Wall } from './walls'
+import { CLEARANCE, fitToWalls, isBlocked, pointToward, snapToSheet, toSegments, wallDistances, type Segment, type Wall } from './walls'
 
 const seg = (f1: number, r1: number, f2: number, r2: number): Segment => ({ a: { fwd: f1, right: r1 }, b: { fwd: f2, right: r2 } })
 // Pokój: przód 3,2 m, boki 2 i 3 m, tył 1,2 m
@@ -66,5 +66,19 @@ describe('ściany', () => {
     const cut = computeGrid(l, src, true, (f, r) => !isBlocked({ fwd: f, right: r }, wall))
     expect(cut.validArea).toBeLessThan(free.validArea)
     expect(cut.validWidth).toBeCloseTo(free.validWidth / 2 + 0.3, 1)
+  })
+})
+
+describe('rysowanie ścian', () => {
+  it('odkłada wpisaną długość w kierunku myszy', () => {
+    expect(pointToward({ x: 100, y: 100 }, { x: 103, y: 104 }, 50)).toEqual({ x: 130, y: 140 })
+    expect(pointToward({ x: 1, y: 1 }, { x: 1, y: 1 }, 50)).toBeNull()
+  })
+  it('na pustym arkuszu wyrównuje do narożników i zaokrągla długość', () => {
+    const corners = [{ x: 100, y: 100 }, { x: 523, y: 100 }]
+    // Długość liczona od poprzedniego narożnika, a nie od kratki.
+    expect(snapToSheet({ x: 523, y: 412 }, corners[1], corners, 10, 5)).toEqual({ x: 523, y: 410 })
+    // Trzeci narożnik staje równo z pierwszym, więc pokój da się zamknąć prostą ścianą.
+    expect(snapToSheet({ x: 107, y: 410 }, { x: 523, y: 410 }, corners, 10, 5)).toEqual({ x: 100, y: 410 })
   })
 })

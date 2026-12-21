@@ -3,7 +3,7 @@ import { getLayout, type Layout } from './acoustics/layouts'
 import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
 import { ENABLED } from './acoustics/reflection'
 import { personName, suggestion } from './acoustics/seats'
-import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment } from './acoustics/walls'
+import { EBU_LISTENER_WALL, EBU_SPEAKER_WALL, isBlocked, wallDistances, type Segment, type WallDistance } from './acoustics/walls'
 import { pxPerM, sourcesOf, systemHeading, tvLocal, visibleFrom, wallSegments, type Project } from './store'
 
 /**
@@ -39,6 +39,12 @@ export function seatResults(p: Project, layout: Layout, sources: Source[], segme
       hint: blocked ? null : suggestion({ layout, sources, calibrated: p.calibrated, tv, segments, ear: p.ear }, s.at.fwd, s.at.right),
     }
   }).sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.q.level - b.q.level)
+}
+
+/** Odległości środka telewizora od najbliższych ścian, tak samo liczone jak dla głośników. */
+export function tvWallDistances(p: Project): WallDistance[] {
+  const tv = tvLocal(p)
+  return tv ? wallDistances(tv, wallSegments(p)) : []
 }
 
 /** Uwagi do ustawienia. Kody są częścią kontraktu API agentów: nie zmieniaj istniejących. */

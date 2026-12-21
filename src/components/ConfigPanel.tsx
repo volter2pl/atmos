@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { wallLength } from '../acoustics/walls'
 import { pxPerM, useProject, type Step } from '../store'
 import { DesignConfig } from './DesignPanel'
+import { Section } from './Section'
 import { STEP_INFO, useSteps } from './steps'
 
 /** Lewy panel: tylko to, co trzeba ustawić w bieżącym kroku. */
@@ -13,14 +14,13 @@ export function ConfigPanel() {
   const info = STEP_INFO[step]
   const toNext = () => next && go(next)
   const canNext: Record<Step, boolean> = {
-    import: true, height: true, scale: Boolean(p.ruler && p.rulerCm), tv: Boolean(p.tv && p.listener), walls: true, design: false,
+    import: true, scale: Boolean(p.ruler && p.rulerCm), walls: true, tv: Boolean(p.tv && p.listener), design: false,
   }
   const forms: Record<Step, ReactNode> = {
     import: <ReplacePlan />,
-    height: <HeightForm />,
     scale: <ScaleForm next={toNext} />,
+    walls: <RoomForm />,
     tv: <TvForm />,
-    walls: <WallsForm />,
     design: <DesignConfig />,
   }
   return (
@@ -38,7 +38,7 @@ export function ConfigPanel() {
             <Button variant="subtle" color="gray" leftSection={<IconArrowLeft size={16} />} onClick={() => go(prev)}>Wstecz</Button>
           )}
           <Button className="next" rightSection={<IconArrowRight size={16} />} disabled={!canNext[step]} onClick={toNext}>
-            {step === 'walls' && !p.walls.length ? 'Pomiń' : `Dalej: ${STEP_INFO[next].label.toLowerCase()}`}
+            {step === 'walls' && !p.walls.length ? 'Dalej bez ścian' : `Dalej: ${STEP_INFO[next].label.toLowerCase()}`}
           </Button>
         </div>
       )}
@@ -56,11 +56,20 @@ function ReplacePlan() {
   )
 }
 
+function RoomForm() {
+  return (
+    <Stack gap={28}>
+      <Section title="Ściany"><WallsForm /></Section>
+      <Section title="Wysokości"><HeightForm /></Section>
+    </Stack>
+  )
+}
+
 function HeightForm() {
   const { ceiling, ear, patch } = useProject()
   return (
     <Stack gap="md">
-      <NumberInput label="Wysokość sufitu" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={1.8} max={8} value={ceiling}
+      <NumberInput label="Wysokość sufitu" description="Od niej zależą kąty głośników sufitowych i odbicia od sufitu" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={1.8} max={8} value={ceiling}
         onChange={(v) => typeof v === 'number' && v >= 1.8 && v <= 8 && patch({ ceiling: v })} />
       <NumberInput label="Wysokość uszu siedzącej osoby" description="Dolby przyjmuje 1,2 m" suffix=" m" decimalSeparator="," decimalScale={2} step={0.05} min={0.6} max={1.6} value={ear}
         onChange={(v) => typeof v === 'number' && v >= 0.6 && v <= 1.6 && patch({ ear: v })} />
@@ -94,7 +103,7 @@ function WallsForm() {
   const p = useProject()
   const scale = pxPerM(p)
   const lines = p.walls.filter((w) => w.points.length > 1)
-  if (!scale || !lines.length) return <Waiting>Ściany pozwolą dosunąć głośniki do pokoju i przyciąć mapę do jego wnętrza.</Waiting>
+  if (!scale || !lines.length) return <Waiting>Czekam na pierwszą ścianę. W przejściach zostaw przerwę.</Waiting>
   return (
     <div className="rows">
       {lines.map((w) => (
@@ -102,7 +111,7 @@ function WallsForm() {
           onMouseEnter={() => p.patch({ hoverWall: w.id })} onMouseLeave={() => p.patch({ hoverWall: null })}>
           <Text size="sm">Linia {w.id}</Text>
           <Group gap={4} wrap="nowrap">
-            <Text size="sm" className="num">{(wallLength(w) / scale).toLocaleString('pl', { maximumFractionDigits: 1 })} m</Text>
+            <Text size="sm" className="num">{(wallLength(w) / scale).toLocaleString('pl', { maximumFractionDigits: 2 })} m</Text>
             <ActionIcon variant="subtle" color="gray" aria-label={`Usuń linię ${w.id}`} onClick={() => p.removeWall(w.id)}><IconTrash size={16} /></ActionIcon>
           </Group>
         </Group>

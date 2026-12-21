@@ -4,7 +4,7 @@ import { computeGrid, createEvaluator, type Level, type Part, type PartId, type 
 import { LEVEL_NAME, NAME_LENGTH, PART_NAME, personName, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
 import { isBlocked, wallDistances, wallLength } from '../acoustics/walls'
-import { analyzeDesign, type Warning } from '../analysis'
+import { analyzeDesign, tvWallDistances, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
 import { lengthM, resolveMeasure, type Anchor, type WallLine } from '../measures'
 import type { ImportedPlan } from '../planImport'
@@ -22,7 +22,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.0.0'
+export const API_VERSION = '2.1.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -66,7 +66,7 @@ const needScale = (p: Project) => pxPerM(p) ?? fail('Brak skali. Najpierw atmos.
 const needListener = (p: Project) => p.listener ?? fail('Brak miejsca odsłuchu. Najpierw atmos.tv.set(tv, listener).')
 const needLayout = (p: Project) =>
   (p.layoutId ? getLayout(p.layoutId) : undefined) ?? fail(`Nie wybrano układu. Najpierw atmos.layout.select(id), id: ${LAYOUTS.map((l) => l.id).join(', ')}.`)
-const needPlan = (p: Project) => p.plan ?? fail('Brak planu. Najpierw atmos.project.open(...) albo atmos.plan.load(...).')
+const needPlan = (p: Project) => p.plan ?? fail('Brak planu. Najpierw atmos.project.open(...), atmos.plan.load(...) albo atmos.plan.blank() (pusty arkusz).')
 
 /** Punkt wejściowy w dowolnym układzie -> piksele planu. */
 function toPx(v: unknown, what = 'punkt'): Point {
@@ -255,9 +255,9 @@ function status() {
   const p = S()
   const scale = pxPerM(p)
   const next =
-    !p.plan ? "atmos.project.open(źródło) albo atmos.plan.load(źródło)"
+    !p.plan ? "atmos.project.open(źródło) albo atmos.plan.load(źródło); bez rzutu: atmos.plan.blank()"
     : !scale ? 'atmos.scale.set(a, b, cm) – odcinek o znanej długości na planie (piksele)'
-    : !p.tv || !p.listener ? 'atmos.tv.set(tv, listener) – środek telewizora i główne miejsce'
+    : !p.tv || !p.listener ? `${p.walls.length ? '' : 'atmos.walls.add(punkty, {closed: true}) – ściany (można pominąć), potem '}atmos.tv.set(tv, listener) – środek telewizora i główne miejsce`
     : !p.layoutId ? `atmos.layout.select(id) albo atmos.compare() – układy: ${LAYOUTS.map((l) => l.id).join(', ')}`
     : 'atmos.evaluate(), atmos.speakers.move(...), atmos.map()'
   return {
@@ -276,12 +276,15 @@ function state() {
     fileName: p.fileName,
     step: p.step,
     plan: p.plan ? {
-      widthPx: p.plan.width, heightPx: p.plan.height,
+      widthPx: p.plan.width, heightPx: p.plan.height, blank: Boolean(p.plan.blank),
       ...(scale ? { widthM: r(p.plan.width / scale), heightM: r(p.plan.height / scale) } : {}),
     } : null,
     room: { ceiling: p.ceiling, ear: p.ear, heightAboveEars: r(heightAboveEars(p.ceiling, p.ear)) },
     scale: p.ruler && p.rulerCm ? { a: { px: r(p.ruler.a.x, 1), py: r(p.ruler.a.y, 1) }, b: { px: r(p.ruler.b.x, 1), py: r(p.ruler.b.y, 1) }, cm: p.rulerCm, pxPerM: scale && r(scale, 4) } : null,
-    tv: p.tv ? { at: out(p.tv), inches: p.tvInches, distance: p.listener && scale ? r(Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale) : null } : null,
+    tv: p.tv ? {
+      at: out(p.tv), inches: p.tvInches, distance: p.listener && scale ? r(Math.hypot(p.tv.x - p.listener.x, p.tv.y - p.listener.y) / scale) : null,
+      walls: tvWallDistances(p).map((w) => ({ distance: r(w.distance), foot: out(localPx(w.foot)) })),
+    } : null,
     listener: p.listener ? out(p.listener) : null,
     heading: p.listener ? {
       deg: planDeg(systemHeading(p)),
@@ -460,11 +463,17 @@ export function createApi(env: Env) {
     asOneStep(() => S().setPlan(plan, fileName))
     return { ...status(), pages: plan.pages, widthPx: plan.width, heightPx: plan.height }
   }, 'Nowy plan zastępuje bieżący projekt (ustawienia wracają do domyślnych, zostaje wysokość sufitu, uszu i rozmiar TV).')
+  def('plan.blank', '()', 'Nowy projekt bez rzutu: pusty arkusz 20 × 20 m z gotową skalą, na którym rysujesz ściany (walls.add). Działa też w Node.', () => {
+    asOneStep(() => S().startBlank())
+    return { ...status(), widthPx: S().plan!.width, heightPx: S().plan!.height }
+  }, 'Dla operatora, który nie ma planu; rzut (plan.load) jest dokładniejszy. Zastępuje bieżący projekt tak jak plan.load, więc najpierw project.save(). ' +
+    'Skala jest stała (scale.set nie działa), {x,y} liczysz w metrach od lewego górnego rogu arkusza. Rysuj w środku arkusza, np. pokój 5 × 4 m: ' +
+    'atmos.walls.add([{x:7,y:8},{x:12,y:8},{x:12,y:12},{x:7,y:12}], {closed: true}).')
   def('plan.info', '()', 'Rozmiar planu w pikselach i metrach oraz skala.', () => {
     const p = S()
     const plan = needPlan(p)
     const k = pxPerM(p)
-    return { fileName: p.fileName, widthPx: plan.width, heightPx: plan.height, pxPerM: k && r(k, 4), widthM: k && r(plan.width / k), heightM: k && r(plan.height / k) }
+    return { fileName: p.fileName, blank: Boolean(plan.blank), widthPx: plan.width, heightPx: plan.height, pxPerM: k && r(k, 4), widthM: k && r(plan.width / k), heightM: k && r(plan.height / k) }
   })
   def('plan.save', '(ścieżka)', 'Tylko Node: zapisuje obraz planu (PNG/JPEG) na dysk, żeby go obejrzeć.', async (target: string) => {
     if (!env.savePlan) return fail('plan.save działa tylko w Node. W przeglądarce zrób zrzut ekranu.')
@@ -483,7 +492,7 @@ export function createApi(env: Env) {
   }), 'Głośniki trzymają kąty Dolby, więc zmiana wysokości przesuwa w rzucie głośniki sufitowe.')
   def('scale.set', '(a, b, cm) | ({pxPerM})', 'Skala: odcinek a–b na planie {px,py} o długości cm albo wprost piksele na metr.', change((a: unknown, b?: unknown, cm?: number) => {
     const p = S()
-    needPlan(p)
+    if (needPlan(p).blank) fail('scale.set: pusty arkusz ma stałą skalę. Wymiary pokoju podaj w metrach przez atmos.walls.add(...).')
     if (isObj(a) && isNum(a.pxPerM) && b === undefined) {
       const k = range(a.pxPerM, 0.01, 100000, 'pxPerM')
       p.setRuler({ a: { x: 0, y: 0 }, b: { x: k, y: 0 } }, 100)
@@ -501,7 +510,7 @@ export function createApi(env: Env) {
     const [a, b] = [toPx(tv, 'punkt telewizora'), toPx(listener, 'punkt słuchacza')]
     if (Math.hypot(a.x - b.x, a.y - b.y) < 1) fail('Telewizor i słuchacz nie mogą być w tym samym miejscu.')
     S().setView(a, b, axis)
-    if (S().step === 'tv') stepTo('walls')
+    if (S().step === 'tv') stepTo('design')
     return { tv: state().tv, listener: state().listener, heading: state().heading }
   }), 'Jak w interfejsie (dwa kliknięcia: telewizor, potem miejsce): oś układu to kierunek miejsce→telewizor zaokrąglony do pionu albo poziomu ' +
     'obrazu planu, więc zestaw stoi symetrycznie względem ścian, także gdy telewizor nie wisi na wprost kanapy (ściany pokoju muszą być na rzucie pionowe i poziome). Telewizor i miejsce zostają dokładnie tam, gdzie je podano; ' +
@@ -572,11 +581,13 @@ export function createApi(env: Env) {
     showDesign()
     return speakersOut()
   }))
-  def('layout.rotate', '(kroki)', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie).', change((steps: number) => {
+  def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')
-    S().patch({ rotation: (((S().rotation + steps) % 8) + 8) % 8 })
+    if (o?.tv !== undefined && typeof o.tv !== 'boolean') fail('layout.rotate: tv to true albo false.')
+    S().rotateSystem(steps, o?.tv === true)
     return state().heading
-  }))
+  }), 'Domyślnie telewizor zostaje na miejscu, a rotationSteps mówi, o ile układ jest od niego odwrócony. Z {tv: true} (tak działa „Obróć zestaw” w interfejsie, co 90°) ' +
+    'telewizor obraca się razem z układem wokół głównego miejsca: rotationSteps się nie zmienia, a kąt głosu do ekranu zostaje ten sam. Telewizor może wtedy wypaść za ścianą – sprawdź state().tv i popraw przez tv.set.')
   def('layout.alignToTv', '()', 'Kieruje układ dokładnie na telewizor (zeruje obrót); oś przestaje iść równo z rzutem, jeśli miejsce nie jest na wprost ekranu.', change(() => { S().alignToTv(); return state().heading }))
   def('layout.alignToRoom', '()', 'Ustawia oś układu w pionie albo poziomie rzutu, w stronę telewizora (zeruje obrót), tak jak tv.set.', change(() => { S().alignToRoom(); return state().heading }),
     'Do projektów z osią skierowaną dokładnie na telewizor albo obróconą. Głośniki zachowują kąty i odległości względem miejsca; pozycje zalecane przywraca ponowne layout.select(id).')
@@ -701,11 +712,12 @@ export function createApi(env: Env) {
 
   // --- interfejs ---
   section = 'interfejs'
-  def('ui.goto', `(krok)`, `Przełącza krok kreatora widoczny dla operatora: ${STEPS.join(', ')}.`, change((step: Step) => {
+  def('ui.goto', `(krok)`, `Przełącza krok kreatora widoczny dla operatora: ${STEPS.join(', ')}.`, change((name: Step | 'height') => {
+    const step = name === 'height' ? 'walls' : name
     if (!STEPS.includes(step)) fail(`Nieznany krok "${step}". Kroki: ${STEPS.join(', ')}.`)
     stepTo(step)
     return { step: S().step }
-  }), 'Krok, dla którego brakuje danych, jest cofany do ostatniego możliwego.')
+  }), 'Krok, dla którego brakuje danych, jest cofany do ostatniego możliwego. Wysokość pokoju ustawia się w kroku walls; dawna nazwa height też do niego prowadzi. Na pustym arkuszu (plan.blank) nie ma kroku scale.')
   def('view.rotate', '(kroki)', 'Obraca widok rzutu u operatora o kroki × 90° (dodatnie = zgodnie z ruchem wskazówek zegara); zwraca {viewRotation}.', change((steps: number) => {
     if (!Number.isInteger(steps)) fail('view.rotate: podaj liczbę całkowitą kroków po 90°.')
     S().rotateView(steps)

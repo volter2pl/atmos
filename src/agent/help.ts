@@ -6,6 +6,7 @@ export const TOPICS: Record<string, string> = {
   start: `Typowe zadanie: dobrać głośniki do pokoju z projektu operatora.
 
 1. atmos.project.open(...)   – albo operator już go wczytał; atmos.status() pokaże, czego brakuje.
+                               Bez rzutu: atmos.plan.blank(), a potem atmos.walls.add(...) z wymiarami pokoju w metrach.
 2. atmos.state()             – pokój w metrach: sufit, telewizor, słuchacz, ściany (wallBounds), osoby.
 3. atmos.compare()           – każdy dostępny układ w zalecanym ustawieniu; nic nie zmienia.
 4. atmos.layout.select(id)   – wybierz najlepszy (lub ten, o który prosi operator).
@@ -65,5 +66,6 @@ Uwagi (warnings[].code): off-tv, center-off-axis, low-ceiling, tops-misaligned, 
 
 KOD to jedno wyrażenie (jego wynik trafia na wyjście) albo treść funkcji async z jawnym return,
 np. -e "atmos.layout.select('5.1.4'); return atmos.evaluate().summary". Obietnice są czekane (await).
-W Node nie wczytasz planu PDF ani obrazu (plan.load); otwórz projekt wyeksportowany z aplikacji.`,
+W Node nie wczytasz planu PDF ani obrazu (plan.load); otwórz projekt wyeksportowany z aplikacji
+albo zacznij od pustego arkusza: atmos.plan.blank().`,
 }
