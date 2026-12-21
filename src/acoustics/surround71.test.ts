@@ -67,21 +67,24 @@ describe('układ 7.1.2', () => {
   it('tabela w docs/akustyka.md, część 8: miejsca 0,3, 0,6 i 0,9 m obok głównego', () => {
     const levels = (layout: typeof l712, back: number) => [0.3, 0.6, 0.9].map((r) => room(layout, back).evaluate(0, r).level)
     expect(levels(l512, 3)).toEqual([4, 4, 3])
-    expect(levels(l712, 3)).toEqual([4, 3, 2])
+    expect(levels(l712, 3)).toEqual([4, 4, 3])
     expect(levels(l512, 0.9)).toEqual([4, 3, 2])
-    expect(levels(l712, 0.9)).toEqual([4, 1, 1])
+    expect(levels(l712, 0.9)).toEqual([4, 2, 1])
     expect(levels(l512, 0.7)).toEqual([4, 2, 1])
-    expect(levels(l712, 0.7)).toEqual([3, 1, 1])
+    expect(levels(l712, 0.7)).toEqual([3, 2, 1])
     expect(room(l712, 3).evaluate(0, 0)).toMatchObject({ level: 4, parts: { surround: { level: 4 } } })
   })
 
-  it('surround boczny na 90°: kto patrzy na ekran z miejsca 0,6 m obok, widzi dalszy pod kątem 79° (próg „z przodu” 80°)', () => {
-    const q = room(l712, 3).evaluate(0, 0.6)
-    expect(q.parts.surround).toMatchObject({ level: 3, issue: 'front' })
-    expect(reason(q)).toBe('Surround słychać bardziej z przodu niż z boku.')
-    // Ten sam pokój, boczne na 95°: bez tej obniżki.
-    const p = { ...defaultPlacements(l712, 3), Ls: { kind: 'bed' as const, azimuth: -95, distance: 3 }, Rs: { kind: 'bed' as const, azimuth: 95, distance: 3 } }
-    expect(createEvaluator(l712, toSources(l712, p, H), true, TV)(0, 0.6).parts.surround!.issue).toBeUndefined()
+  it('surround boczny: „z przodu” dopiero ponad 0,5 m przed miejscem (strefa RP22 5.6.1), a nie od kąta 80°', () => {
+    // Osoba 0,6 m obok patrzy na ekran i widzi dalszy surround na 90° pod kątem 79°, ale ten stoi dokładnie obok niej.
+    expect(room(l712, 3).evaluate(0, 0.6).parts.surround!.issue).toBeUndefined()
+    // Surround 0,6 m przed miejscem: z przodu. 0,4 m przed: jeszcze w strefie.
+    const at = (ahead: number) => {
+      const p = { ...defaultPlacements(l712, 3), Ls: { kind: 'bed' as const, azimuth: -90, distance: 1.5 }, Rs: { kind: 'bed' as const, azimuth: 90, distance: 1.5 } }
+      return createEvaluator(l712, toSources(l712, p, H), true, TV)(-ahead, 0).parts.surround!.issue
+    }
+    expect(at(0.6)).toBe('front')
+    expect(at(0.4)).toBeUndefined()
   })
 
   it('kanapa blisko tylnej ściany: surroundy tylne grają tuż za głowami (RP22 4.1.4)', () => {
@@ -119,15 +122,6 @@ describe('układ 7.1.2', () => {
     expect(suggestion(tight, 0, 0.6)).toMatch(/^Surround tylny SBR jest tu za blisko\..*RP22 zaleca układ bez surroundów tylnych, np\. 5\.1\.2\.$/)
     // Gdy pomaga przesunięcie miejsca, ta podpowiedź ma pierwszeństwo.
     expect(suggestion({ ...tight, calibrated: true }, 0, 0.6)).toMatch(/^Przesuń to miejsce/)
-  })
-
-  it('surround boczny na granicy 90° słychać z przodu już 30 cm za głównym miejscem; wzorzec 100° ma zapas', () => {
-    const side = (azimuth: number) => {
-      const p = { ...defaultPlacements(l712, 3), Ls: { kind: 'bed' as const, azimuth: -azimuth, distance: 1.5 }, Rs: { kind: 'bed' as const, azimuth, distance: 1.5 } }
-      return createEvaluator(l712, toSources(l712, p, H), true, TV)(-0.3, 0).parts.surround!.issue
-    }
-    expect(side(90)).toBe('front')
-    expect(side(100)).toBeUndefined()
   })
 
   it('ustawienie zalecane stawia surroundy tylne za głównym miejscem w równej odległości', () => {

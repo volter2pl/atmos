@@ -57,7 +57,7 @@ Ocena miejsca = najsłabsza z części:
             W tym trybie poziom mówi, gdzie słychać wokal (rating: 'Wokal pośrodku'…), a nie czy muzyka brzmi dobrze; unikać trzeba tylko 1.
   screen    różnica poziomów L/C/R [dB]
   surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony; SBL/SBR dopiero >10° za kierunkiem do tyłu)
-            lub 'front' (słychać z przodu) obniża o 1
+            lub 'front' (słychać z przodu: boczny stoi ponad 0,5 m przed miejscem – strefa RP22; tylny poniżej 80°) obniża o 1
   top       różnica poziomów sufitowych i Atmos Enabled [dB]; issue 'side' obniża o 1
   reflection  tylko Atmos Enabled: o ile odbicie od sufitu przewyższa dźwięk prosto z głośnika [dB], dla najsłabszego
             modułu (speaker): ≥6 → 4, ≥3 → 3, ≥0 → 2, mniej → 1 (głośnik słychać z jego wysokości)
@@ -69,6 +69,8 @@ Do tego jest pole system w evaluate(), compare() i layouts(): category (front | 
   largestGapDeg (największy kąt w poziomie bez głośnika przy kątach wzorcowych), reachableGapDeg (to samo przy najlepszym
   symetrycznym ustawieniu w zakresach Dolby; od niego zależy coverage.around.grade), rp22Level (najwyższy poziom CEDIA/CTA-RP22 dla takiego składu, 0 = poniżej skali).
 Wirtualizacji (symulowane boki i góra w 2.1) nie oceniamy: brak głośników to grade 0.
+Otoczenie z konkretnego miejsca: seats[].ring w evaluate() i ring w probe() (RP22, parametr 5: największy kąt między
+  sąsiednimi głośnikami widziany z tego miejsca). To osobna skala: level i mapa jej nie zawierają, bo mierzą równość odsłuchu.
 Progi różnic: CEDIA/CTA-RP22. calibrated = amplituner wyrównał czas i poziom w głównym miejscu; bez tego
 różnice odległości liczą się mocniej. margin > 0 = wewnątrz obszaru najdokładniejszego obrazu (sweetSpot).
 

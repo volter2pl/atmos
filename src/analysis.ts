@@ -2,6 +2,7 @@ import { planToLocal } from './acoustics/geometry'
 import { getLayout, playing, type Layout } from './acoustics/layouts'
 import { BLUR_BED_DEG, computeGrid, createEvaluator, DIALOG_DEG, headingError, speakerReadouts, STAGE_IDEAL_DEG, type Quality, type QualityGrid, type Source, type SpeakerReadout } from './acoustics/model'
 import { ENABLED } from './acoustics/reflection'
+import { seatRing, type SeatRing } from './acoustics/ring'
 import { personName, suggestion } from './acoustics/seats'
 import { closedRooms, EBU_LISTENER_WALL, EBU_SPEAKER_WALL, insidePolygon, isBlocked, polygonArea, wallDistances, type Segment, type WallDistance } from './acoustics/walls'
 import { pxPerM, sourcesOf, systemHeading, tvLocal, visibleFrom, wallSegments, type Project } from './store'
@@ -19,6 +20,8 @@ export interface SeatResult {
   blocked: boolean
   q: Quality
   hint: string | null
+  /** Otoczenie z tego miejsca (RP22, parametr 5); null za ścianą i w trybie muzyki stereo. Nie wpływa na q. */
+  ring: SeatRing | null
 }
 
 /** Oceny głównego miejsca i dodanych osób, od najsłabszej; miejsca za ścianą na końcu. layout i sources z playing(). */
@@ -35,7 +38,7 @@ export function seatResults(p: Project, layout: Layout, sources: Source[], segme
   return seats.map((s) => {
     const blocked = isBlocked(s.at, segments)
     return {
-      ...s, blocked, q: evaluate(s.at.fwd, s.at.right),
+      ...s, blocked, q: evaluate(s.at.fwd, s.at.right), ring: blocked ? null : seatRing(layout, sources, s.at.fwd, s.at.right),
       hint: blocked ? null : suggestion({ layout, sources, calibrated: p.calibrated, tv, segments, ear: p.ear }, s.at.fwd, s.at.right),
     }
   }).sort((a, b) => Number(a.blocked) - Number(b.blocked) || a.q.level - b.q.level)

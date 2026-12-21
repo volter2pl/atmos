@@ -241,8 +241,14 @@ describe('kontrakt API agentów', () => {
     atmos.people.add({ fwd: -0.8, right: 0.4 })
     const w = atmos.evaluate().warnings.find((x: { code: string }) => x.code === 'back-not-behind')
     expect(w).toMatchObject({ speakers: ['SBL', 'SBR'], seats: ['Osoba 1'], message: expect.stringContaining('5.1.2') })
+    // Pierścień otoczenia (RP22, parametr 5) z każdego miejsca: osobna skala, bez wpływu na level.
+    const main = atmos.evaluate().seats.find((s: { id: number }) => s.id === 0)
+    expect(main.ring).toMatchObject({ largestGapDeg: 90, rp22Level: 1 })
+    expect(main.ring.gaps.find((g: { widthDeg: number }) => g.widthDeg === 90)).toMatchObject({ between: ['SBR', 'SBL'], direction: 'z tyłu' })
+    expect(atmos.probe({ fwd: 0, right: 0 }).ring).toEqual(main.ring)
     atmos.options.set({ mode: 'stereo' })
     expect(atmos.evaluate().summary.warnings).not.toContain('back-not-behind')
+    expect(atmos.evaluate().seats[0].ring).toBeNull()
   })
 
   it('layout.select domyślnie ustawia zalecane pozycje, a z keep zachowuje ustawienie', () => {

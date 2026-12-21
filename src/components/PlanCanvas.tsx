@@ -3,13 +3,14 @@ import { useElementSize } from '@mantine/hooks'
 import { IconMaximize, IconMinus, IconPlus, IconRotate, IconRotateClockwise } from '@tabler/icons-react'
 import type Konva from 'konva'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
+import { Arc, Arrow, Circle, Group as KGroup, Label, Layer, Line, Rect, Shape, Stage, Tag, Text as KText } from 'react-konva'
 import {
   heightAboveEars, localToPlan, placementToLocal, planToLocal, reach, roomAxis, snapCenter, snapReference, snapOrtho, toDeg, toRad, topReferenceOf, type Placements, type Point,
 } from '../acoustics/geometry'
 import { getLayout, type SpeakerDef, type Layout, MODE_NAME, playing, plays } from '../acoustics/layouts'
 import { computeGrid, createEvaluator, validContour, type Level, type Quality } from '../acoustics/model'
 import { ENABLED, reflectionAt } from '../acoustics/reflection'
+import { RING_GAP_DEG, seatRing, type SeatRing } from '../acoustics/ring'
 import {
   alignCorner, closedRooms, isBlocked, pointToward, polygonArea, polygonLabelPoint, wallDistances, wallNormal, type Wall,
 } from '../acoustics/walls'
@@ -59,6 +60,8 @@ export function PlanCanvas() {
   const [measureStart, setMeasureStart] = useState<Anchor | null>(null)
   const [active, setActive] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  /** Miejsce, wokół którego pokazujemy pierścień otoczenia: 0 = główne, inne = id osoby; tylko po najechaniu i przy przeciąganiu */
+  const [ringSeat, setRingSeat] = useState<number | null>(null)
   const [tvHover, setTvHover] = useState(false)
   /** Ściana wskazana myszą i stan sprzed jej przeciągania */
   const [wallHover, setWallHover] = useState<string | null>(null)
@@ -241,7 +244,7 @@ export function PlanCanvas() {
   )
 
   let probe: Quality | null = null
-  if (design && !measuring && cursor && !dragging && !active && !tvHover && p.hoverFurniture === null && evaluate && grid) {
+  if (design && !measuring && cursor && !dragging && !active && !tvHover && ringSeat === null && p.hoverFurniture === null && evaluate && grid) {
     const l = planToLocal(cursor, p.listener!, heading, scale)
     const j = Math.round((l.fwd - grid.fwd0) / grid.step)
     const i = Math.round((l.right - grid.right0) / grid.step)
@@ -420,10 +423,19 @@ export function PlanCanvas() {
                   const q = localToPlan(s.pos, p.listener!, heading, scale)
                   return <Line key={s.def.id} points={[p.listener!.x, p.listener!.y, q.x, q.y]} stroke={INK} opacity={0.45} strokeWidth={u} dash={[5 * u, 4 * u]} listening={false} />
                 })}
+                {on && ringSeat !== null && !measuring && (() => {
+                  // Pierścień otoczenia (RP22, parametr 5) dla miejsca pod myszą: osobna skala, mapa jej nie zawiera.
+                  const at = ringSeat === 0 ? p.listener! : p.showPeople ? p.people.find((o) => o.id === ringSeat)?.at : undefined
+                  if (!at) return null
+                  const l = planToLocal(at, p.listener!, heading, scale)
+                  const ring = isBlocked(l, segments) ? null : seatRing(on.layout, on.sources, l.fwd, l.right)
+                  return ring && <RingMark at={at} ring={ring} heading={heading} u={u} rot={rot} />
+                })()}
                 <Listener
                   at={p.listener!} heading={heading} u={u} locked={measuring}
                   onMove={p.moveListener}
                   onActive={(on) => setDragging(on)}
+                  onHover={(on) => setRingSeat(on ? 0 : null)}
                 />
                 {p.showPeople && p.people.map((o) => {
                   const l = planToLocal(o.at, p.listener!, heading, scale)
@@ -431,6 +443,7 @@ export function PlanCanvas() {
                     <PersonMark
                       key={o.id} person={o} u={u} rot={rot} locked={measuring} level={evaluate && !isBlocked(l, segments) ? evaluate(l.fwd, l.right).level : null}
                       onMove={(at) => p.updatePerson(o.id, { at })} onActive={setDragging}
+                      onHover={(on) => setRingSeat(on ? o.id : null)}
                     />
                   )
                 })}
@@ -709,13 +722,14 @@ function Zone({ def, placements, origin, heading, scale, h, u, rot }: {
   </KGroup>
 }
 
-function Listener({ at, heading, u, locked, arrow = true, onMove, onActive }: {
+function Listener({ at, heading, u, locked, arrow = true, onMove, onActive, onHover }: {
   locked: boolean; arrow?: boolean; at: Point; heading: number; u: number; onMove: (p: Point) => void; onActive: (on: boolean) => void
+  onHover?: (on: boolean) => void
 }) {
   return (
     <KGroup
       name="listener" x={at.x} y={at.y} draggable={!locked}
-      onMouseEnter={(e) => setCursorStyle(e, locked ? '' : 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      onMouseEnter={(e) => { setCursorStyle(e, locked ? '' : 'move'); onHover?.(true) }} onMouseLeave={(e) => { setCursorStyle(e, ''); onHover?.(false) }}
       onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
       onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
     >
@@ -727,15 +741,46 @@ function Listener({ at, heading, u, locked, arrow = true, onMove, onActive }: {
   )
 }
 
-function PersonMark({ person, level, u, rot, locked, onMove, onActive }: {
+/**
+ * Pierścień otoczenia wokół miejsca: kreski w kierunkach głośników na wysokości uszu, a przerwy ponad 80° (RP22, parametr 5,
+ * poziom 2) pogrubione na pomarańczowo. Liczba przy największej przerwie to jej kąt.
+ */
+function RingMark({ at, ring, heading, u, rot }: { at: Point; ring: SeatRing; heading: number; u: number; rot: number }) {
+  const radius = 46 * u
+  // Kąt na ekranie [°, zgodnie ze wskazówkami zegara od +x]: prawa strona słuchacza to obrót zgodny ze wskazówkami.
+  const screen = (bearing: number) => toDeg(heading) + ring.facing + bearing
+  const largest = ring.gaps.reduce((a, b) => (b.width > a.width ? b : a))
+  const mid = toRad(screen((largest.from + largest.to) / 2))
+  const label = { x: at.x + Math.cos(mid) * (radius + 16 * u), y: at.y + Math.sin(mid) * (radius + 16 * u) }
+  return (
+    <KGroup listening={false}>
+      <Circle {...at} radius={radius} stroke={INK} strokeWidth={1.5 * u} opacity={0.35} />
+      {ring.gaps.filter((g) => g.width > RING_GAP_DEG[2]).map((g) => (
+        <Arc key={g.between.join('-')} {...at} innerRadius={radius - 2.5 * u} outerRadius={radius + 2.5 * u} rotation={screen(g.from)} angle={g.width} fill={TOOL} opacity={0.9} />
+      ))}
+      {ring.speakers.map((s) => {
+        const a = toRad(screen(s.bearing))
+        const [c, d] = [Math.cos(a), Math.sin(a)]
+        return <Line key={s.id} points={[at.x + c * (radius - 6 * u), at.y + d * (radius - 6 * u), at.x + c * (radius + 6 * u), at.y + d * (radius + 6 * u)]} stroke={INK} strokeWidth={2.5 * u} lineCap="round" />
+      })}
+      <KText
+        {...label} text={`${Math.round(largest.width)}°`} width={40 * u} offsetX={20 * u} offsetY={7 * u} align="center" rotation={-rot}
+        fontSize={12 * u} fontStyle="bold" fill={largest.width > RING_GAP_DEG[2] ? TOOL : INK} stroke="#fff" strokeWidth={3 * u} fillAfterStrokeEnabled
+      />
+    </KGroup>
+  )
+}
+
+function PersonMark({ person, level, u, rot, locked, onMove, onActive, onHover }: {
   person: Person; level: Level | null; u: number; rot: number; locked: boolean; onMove: (p: Point) => void; onActive: (on: boolean) => void
+  onHover: (on: boolean) => void
 }) {
   const name = personName(person)
   const colors = useLevelColors()
   return (
     <KGroup
       name={`person-${person.id}`} {...person.at} draggable={!locked}
-      onMouseEnter={(e) => setCursorStyle(e, locked ? '' : 'move')} onMouseLeave={(e) => setCursorStyle(e, '')}
+      onMouseEnter={(e) => { setCursorStyle(e, locked ? '' : 'move'); onHover(true) }} onMouseLeave={(e) => { setCursorStyle(e, ''); onHover(false) }}
       onDragStart={() => onActive(true)} onDragEnd={() => onActive(false)}
       onDragMove={(e) => { e.cancelBubble = true; onMove({ x: e.target.x(), y: e.target.y() }) }}
     >

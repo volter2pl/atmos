@@ -4,6 +4,7 @@ import { getLayout, LAYOUTS, MODES, playing, plays, type Layout, type Mode, type
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { NAME_LENGTH, PART_NAME, personName, ratingOf, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
+import { directionName, seatRing, type SeatRing } from '../acoustics/ring'
 import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
 import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
 import { drawProject } from '../drawing'
@@ -130,6 +131,14 @@ const systemOut = (layout: Layout) => {
     speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), reachableGapDeg: r(c.reachableGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
   }
 }
+/** Otoczenie z miejsca: osobna skala RP22 (parametr 5), bez wpływu na level. */
+const ringOut = (ring: SeatRing | null) => ring && {
+  largestGapDeg: r(ring.largest, 1),
+  rp22Level: ring.level,
+  gaps: ring.gaps.map((g) => ({
+    fromDeg: r(g.from, 1), toDeg: r(g.to, 1), widthDeg: r(g.width, 1), between: g.between, direction: directionName((g.from + g.to) / 2),
+  })),
+}
 const qualityOut = (q: Quality) => ({
   level: q.level,
   rating: ratingOf(q),
@@ -225,6 +234,7 @@ function evaluation(p: Project) {
     id: s.id, name: s.name, at: out(localPx(s.at)), blocked: s.blocked,
     ...(s.blocked ? {} : qualityOut(s.q)),
     suggestion: s.hint,
+    ring: ringOut(s.ring),
   }))
   const rated = d.seats.filter((s) => !s.blocked).map((s) => s.q.level)
   const count = (l: Level) => rated.filter((x) => x === l).length
@@ -848,7 +858,9 @@ export function createApi(env: Env) {
   // --- ocena ---
   section = 'ocena'
   def('evaluate', '()', 'Oceny głównego miejsca i osób (poziom, części, powód, podpowiedź), obszar najlepszego obrazu i uwagi.', () => evaluation(S()),
-    "summary to szybkie porównanie wariantów: worst (najsłabsze miejsce), mean, liczba miejsc na każdym poziomie. Poziomy są porządkowe (4 najlepszy), nie procentowe. Opis modelu: atmos.help('model').")
+    "summary to szybkie porównanie wariantów: worst (najsłabsze miejsce), mean, liczba miejsc na każdym poziomie. Poziomy są porządkowe (4 najlepszy), nie procentowe. Opis modelu: atmos.help('model'). " +
+    "seats[].ring to otoczenie z tego miejsca (RP22, parametr 5), osobna skala bez wpływu na level: largestGapDeg (największy kąt w poziomie między sąsiednimi głośnikami), rp22Level (≤50° → 4, ≤60° → 3, ≤80° → 2, więcej → 1) " +
+    "i gaps (fromDeg/toDeg względem kierunku patrzenia na ekran, dodatnie w prawo; between, direction). null za ścianą i w trybie stereo.")
   def('probe', '(punkt)', 'Ocena w dowolnym punkcie (jak dymek po najechaniu na mapę).', (v: unknown) => {
     const p = S()
     const layout = needLayout(p)
@@ -857,7 +869,7 @@ export function createApi(env: Env) {
     const blocked = isBlocked(at, segments)
     const on = playing(layout, sourcesOf(p), p.mode)
     const q = createEvaluator(on.layout, on.sources, p.calibrated, tvLocal(p))(at.fwd, at.right)
-    return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)) }
+    return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)), ring: blocked ? null : ringOut(seatRing(on.layout, on.sources, at.fwd, at.right)) }
   })
   def('map', '({step?})', 'Mapa ocen jako tekst (cyfry 1–4) ze ścianami, głośnikami i osobami; step 0,05–1 m, domyślnie 0,25.', asciiMap)
   def('draw', '({map?})', 'Rzut z głośnikami, ocenami miejsc i mapą jako tekst SVG; {map: false} bez mapy.', (o?: { map?: unknown }) => {

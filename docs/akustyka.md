@@ -64,13 +64,13 @@ Powyżej ostatniego progu głośników: **dominuje bliski głośnik**.
 
 - nazwy poziomów i ich przypisanie do Performance Level 3, 2 i 1 z RP22,
 - reguła najsłabszej części,
-- obniżenie oceny otoczenia lub sufitu o jeden poziom, gdy lewy głośnik słychać z prawej (lub odwrotnie; surround tylny dopiero ponad 10° za kierunkiem „prosto do tyłu”, część 8) albo surround pod kątem mniejszym niż 80° od przodu; sama zasada zachowania stron pochodzi z RP22 (5.6.1 i 5.8.1),
+- obniżenie oceny otoczenia lub sufitu o jeden poziom, gdy lewy głośnik słychać z prawej (lub odwrotnie; surround tylny dopiero ponad 10° za kierunkiem „prosto do tyłu”, część 8) albo surround słyszany z przodu: boczny, gdy stoi ponad 0,5 m przed miejscem wzdłuż osi zestawu (strefa surroundów bocznych w RP22 5.6.1 sięga do 500 mm przed pierwszy rząd), a tylny, gdy widać go pod kątem mniejszym niż 80° (90° minus rozmycie lokalizacji); sama zasada zachowania stron pochodzi z RP22 (5.6.1 i 5.8.1), a użycie granicy strefy jako progu oceny to założenie,
 - uwaga o przesuniętych dźwiękach z przodu od 0,7 ms różnicy czasu,
 - bez kalibracji otoczenie i sufit porównujemy także z głośnikami przednimi, bo RP22 zakłada wyrównane poziomy.
 
 **„Bardzo dobrze” nie oznacza zgodności z RP22.** Standard ma 21 parametrów, a układy 5.1.2 i 5.1.4 nie spełniają niektórych z nich nawet w środku, np. kąta między surroundami. Bierzemy z niego tylko progi różnic poziomów.
 
-**Porównanie z testami odsłuchowymi.** W [Peters i in. 2013][peters] (5.0, promień 4,2 m) miejsce 1,3 m w bok dostało średnio 82 punkty na 100, a 2,6 m w bok 56. Nasz model daje tam „dobrze” i „dominuje bliski głośnik”. W [Conetta i in. 2014][conetta] (5.0, promień 2 m) przesunięcie o 1 m obniżyło ocenę o maksymalnie 30%, a nasz model daje „dominuje bliski głośnik” (różnica surroundów 8,5 dB i surround słyszany z przodu), jest więc surowszy od słuchaczy. To głównie muzyka, bez obrazu i sufitu, więc nie jest to walidacja. Przesunięcia w przód i w tył model opisuje słabo.
+**Porównanie z testami odsłuchowymi.** W [Peters i in. 2013][peters] (5.0, promień 4,2 m) miejsce 1,3 m w bok dostało średnio 82 punkty na 100, a 2,6 m w bok 56. Nasz model daje tam „dobrze” i „dominuje bliski głośnik”. W [Conetta i in. 2014][conetta] (5.0, promień 2 m) przesunięcie o 1 m obniżyło ocenę o maksymalnie 30%, a nasz model daje „słabiej” (różnica surroundów 8,5 dB). Wcześniej, z progiem 80° także dla surroundów bocznych, dawał tam „dominuje bliski głośnik” i był surowszy od słuchaczy; granica strefy z RP22 lepiej zgadza się z tym wynikiem. To głównie muzyka, bez obrazu i sufitu, więc nie jest to walidacja. Przesunięcia w przód i w tył model opisuje słabo.
 
 **Kilka osób.** Każde miejsce oceniamy osobno i pokazujemy od najsłabszego. Nie liczymy średniej, bo ukrywałaby złe miejsce. Podpowiedź powstaje przez sprawdzenie zmiany w tym samym modelu: kalibracja, odsunięcie surroundów (o ile nie wyjdą za ścianę), a na końcu przesunięcie miejsca.
 
@@ -308,7 +308,7 @@ Te same zakresy pokazuje rysunek układu 7.1 w [wytycznych Dolby 2018][dolby18] 
 
 Wzorzec to linia przerywana, którą karta prowadzi od miejsca do głośnika. Boczna biegnie poziomo, na 90,0°, a łuk do 110° pokazuje, o ile można ją odchylić do tyłu. Tylna wychodzi pod kątem 135,7° (pomiar rysunku, część 1), a łuk sięga 150°. Ta sama zasada daje wzorce 26° i 115° z karty 5.1.2, których planer używał od początku. Wzorzec ustawia głośnik na starcie, przyciąga go przy przeciąganiu i wyznacza przerwy w opisie „Co daje system”. Oceny miejsca nie zmienia, bo ta zależy od faktycznych kątów.
 
-Oba wzorce leżą na granicach zakresów. Na karcie 5.1.2 linie są w środku zakresów, a tu Dolby rysuje głośniki na skraju i pokazuje, w którą stronę wolno je odsunąć. Ma to dwa skutki, opisane niżej: przerwę 90° między tylnymi i surround boczny widziany z sąsiednich miejsc lekko z przodu.
+Oba wzorce leżą na granicach zakresów. Na karcie 5.1.2 linie są w środku zakresów, a tu Dolby rysuje głośniki na skraju i pokazuje, w którą stronę wolno je odsunąć. Skutek to przerwa 90° między tylnymi, opisana niżej. Surround boczny na 90° sąsiednie miejsca widzą lekko z przodu, ale ocena tego nie karze, dopóki stoi w strefie RP22 (niżej).
 
 ### Co daje druga para surroundów
 
@@ -320,20 +320,20 @@ W 7.1.2 boki i tył mają własne głośniki. Przy wzorcach przerwy wynoszą L�
 
 Progi różnic się nie zmieniają. Część „Otoczenie” porównuje poziomy wszystkich czterech surroundów, bo RP22 (parametr 6) liczy różnicę między dowolnymi dwoma. Warunek kierunku z przodu (80°) działa jak w 5.1 i dotyczy każdego surroundu osobno. Warunek strony ma dla surroundów tylnych tolerancję, opisaną niżej.
 
-**Surround boczny z sąsiednich miejsc.** Kąty liczymy od kierunku na głośnik centralny, bo tam patrzy widz. Kto siedzi 0,6 m obok głównego miejsca, przy ekranie 3 m dalej jest obrócony o 11°. Dalszy surround boczny na 90° widzi więc pod kątem 79°, czyli poniżej progu 80°, i część „Otoczenie” traci poziom. Przy surroundach 3 m od miejsca dzieje się tak od ok. 0,53 m w bok. W 5.1 surround stoi na 115°, więc ten sam widz ma go pod kątem 104°. Pomaga odchylenie bocznych do tyłu: przy 95° ta sama osoba nie traci poziomu. Próg 80° to **założenie** (90° minus rozmycie lokalizacji). RP22 (5.6.1) dopuszcza surroundy boczne nawet do 0,5 m przed pierwszym rzędem, a to z miejsca 1,5–2 m od nich daje 72–76°. Nasz próg jest więc ostrzejszy od strefy RP22.
+**Surround boczny z sąsiednich miejsc.** RP22 (5.6.1) wyznacza strefę surroundów bocznych: po bokach obszaru odsłuchu, najwyżej 500 mm przed pierwszym rzędem. Dlatego surround boczny jest „z przodu” dopiero wtedy, gdy stoi ponad 0,5 m przed miejscem, mierząc wzdłuż osi zestawu. Wcześniej próg był kątowy (80° od kierunku na głośnik centralny) i przy wzorcu 90° karał każdą osobę ok. 0,5 m obok głównego miejsca. Patrzy ona na ekran, więc jest obrócona o ok. 10°, i dalszy surround widzi pod kątem 79°, choć ten stoi dokładnie obok niej. Takiego surroundu nie da się usłyszeć „z przodu” bardziej niż w miejscu, które RP22 dopuszcza. Zmiana dotyczy wszystkich układów. W 5.x poprawiła tylko skrajne miejsca (1,8 m w bok w 5.1.4 i porównanie z Conettą, część 2), bo surroundy na 110–120° rzadko stoją przed kimkolwiek. Dla surroundów tylnych zostaje próg 80°, a ich położenie za miejscami sprawdza uwaga `back-not-behind`.
 
-**Kanapa przy tylnej ścianie.** Surroundy tylne trzeba wtedy dosunąć do ściany, więc grają tuż za głowami. Ustawienie zalecane, L/R 3 m od głównego miejsca, kalibracja w głównym miejscu, osoby obok na tej samej kanapie:
+**Kanapa przy tylnej ścianie.** Surroundy tylne trzeba wtedy dosunąć do ściany, więc grają tuż za głowami. W dużym pokoju 7.1.2 ocenia miejsca tak samo jak 5.1.2. Ustawienie zalecane, L/R 3 m od głównego miejsca, kalibracja w głównym miejscu, osoby obok na tej samej kanapie:
 
 | Ściana za głównym miejscem | Układ | 0,3 m w bok | 0,6 m w bok | 0,9 m w bok |
 |---|---|---|---|---|
 | 3 m | 5.1.2 | bardzo dobrze | bardzo dobrze | dobrze |
-| 3 m | 7.1.2 | bardzo dobrze | dobrze (z przodu) | słabiej (z przodu) |
+| 3 m | 7.1.2 | bardzo dobrze | bardzo dobrze | dobrze |
 | 0,9 m | 5.1.2 | bardzo dobrze | dobrze | słabiej |
-| 0,9 m | 7.1.2 | bardzo dobrze | dominuje bliski głośnik | dominuje bliski głośnik |
+| 0,9 m | 7.1.2 | bardzo dobrze | słabiej | dominuje bliski głośnik |
 | 0,7 m | 5.1.2 | bardzo dobrze | słabiej | dominuje bliski głośnik |
-| 0,7 m | 7.1.2 | dobrze | dominuje bliski głośnik | dominuje bliski głośnik |
+| 0,7 m | 7.1.2 | dobrze | słabiej | dominuje bliski głośnik |
 
-„Z przodu” oznacza obniżkę opisaną wyżej. Przy ścianie 0,9 m za miejscem SBL i SBR stoją 0,75 m za uszami i 0,75 m od osi. Osoba 0,9 m w bok ma SBR 11° po złej stronie kierunku „prosto do tyłu”, a do tego głośniejszy od reszty. Zgadza się to z [RP22][rp22] (4.1.4): gdy kanapa musi stać przy tylnej ścianie, nie stosuje się surroundów tylnych, a 5.1 jest lepszy niż 7.1. Aneks E (E.2.4) pisze to samo o 7.1.4. Model dochodzi do tego sam, bez osobnego progu odległości od ściany.
+Przy ścianie 0,9 m za miejscem SBL i SBR stoją 0,75 m za uszami i 0,75 m od osi. Osoba 0,9 m w bok ma SBR 11° po złej stronie kierunku „prosto do tyłu”, a do tego głośniejszy od reszty. Zgadza się to z [RP22][rp22] (4.1.4): gdy kanapa musi stać przy tylnej ścianie, nie stosuje się surroundów tylnych, a 5.1 jest lepszy niż 7.1. Aneks E (E.2.4) pisze to samo o 7.1.4. Model dochodzi do tego sam, bez osobnego progu odległości od ściany.
 
 **Strona surroundu tylnego.** Dla Ls i Rs zła strona to sam znak: lewy surround po prawej stronie słuchacza. Surround tylny stoi za miejscami, a RP22 (rysunek 5-11) rysuje jego strefę tuż za obszarem odsłuchu, po swojej połowie. Z miejsca blisko jego linii słychać go więc prawie dokładnie z tyłu. Dlatego dla SBL i SBR zła strona zaczyna się dopiero 10° za kierunkiem „prosto do tyłu”, czyli od rozmycia lokalizacji z części 2 (**założenie**). Przykład z prawdziwego projektu: fotel 2,1 m przed SBR i 8 cm na zewnątrz od jego linii ma go 2° za tym kierunkiem. Sam znak obniżyłby ocenę o poziom, choć tego błędu nie da się usłyszeć. Ls i Rs liczymy jak dotąd, więc wyniki 5.1 się nie zmieniły.
 
@@ -351,6 +351,30 @@ Ls i Rs są w obu systemach, ale mają inny zakres. Nieruszone przechodzą na wz
 - **Kąt między sąsiednimi surroundami w każdym miejscu.** RP22 (parametr 5) mierzy go z każdego miejsca. My liczymy przerwy tylko jako zasięg systemu. Ocena miejsca wychwytuje tylko skrajny przypadek: surround słyszany ze złej strony albo z przodu.
 - **Kilka rzędów.** RP22 (5.6.2) uprzedza, że przy jednym surroundzie na stronę każdy rząd słyszy boki inaczej. Model ocenia każdą osobę osobno, więc to widać w ocenach, ale nie radzimy dodatkowych surroundów.
 - **Surroundy dipolowe.** Dolby ich nie zaleca. Model zakłada zwykłe głośniki.
+
+## 9. Otoczenie z każdego miejsca (pierścień)
+
+Ocena miejsca i mapa mierzą, czy odsłuch jest **równy**: czy osoba poza środkiem słyszy głośniki w podobnych proporcjach i z właściwych stron. Nie mierzą, jak gęsto głośniki ją **otaczają**. Dlatego większy system może na mapie tylko stracić (więcej głośników do wyrównania, część bliżej ludzi), a zysk z dodatkowych kierunków jest niewidoczny. Ten zysk pokazuje osobna skala, liczona dla każdego miejsca. Kod: `src/acoustics/ring.ts`, testy: `src/acoustics/ring.test.ts`.
+
+**Miara.** [RP22][rp22], parametr 5: największy kąt w poziomie między sąsiednimi głośnikami, mierzony z miejsca słuchacza. Progi: 50° (poziom 4), 60° (3), 80° (2); poziom 1 nie ma wymagania. Liczymy wszystkie głośniki na wysokości uszu, także przednie, bo luka między ekranem a surroundami to typowy problem 5.x (RP22, aneks E). Użycie progu dla całego kręgu to to samo **założenie** co w części 5. Kierunki podajemy względem patrzenia na ekran, czyli na miejsce głośnika centralnego na osi, tak jak w ocenie miejsca.
+
+**Gdzie to widać.**
+- Na planie: pierścień wokół osoby albo głównego miejsca, tylko po najechaniu myszą i przy przeciąganiu. Kreski pokazują kierunki głośników, przerwy ponad 80° są pogrubione na pomarańczowo, a liczba podaje największą przerwę. Mapa się nie zmienia.
+- W API: `seats[].ring` w `evaluate()` i `ring` w `probe()`.
+- W trybie „Muzyka stereo” pierścienia nie ma, bo grają tylko L i R.
+
+**Przykłady** (ustawienie zalecane, głośniki 3 m od głównego miejsca):
+
+| Miejsce | Układ | Największa przerwa | Poziom |
+|---|---|---|---|
+| główne | 5.1.2 | 130° z tyłu | 1 |
+| główne | 7.1.2, wzorce | 90° z tyłu | 1 |
+| główne | 7.1.2, L/R 30°, tylne 150° | 60° | 3 |
+| 0,6 m w prawo | 7.1.2, wzorce | 88° z tyłu (z przodu po prawej 75°) | 1 |
+
+Z miejsca obok przerwy się przesuwają. Po stronie bliższych głośników rosną, a po drugiej maleją. Pierścień pokazuje więc każdej osobie, z którego kierunku nie ma głośnika, niezależnie od tego, jak równo słyszy pozostałe.
+
+**Czego nie mówi.** RP22 mierzy ten parametr w rzucie poziomym. Głośników górnych pierścień nie obejmuje (dla nich RP22 ma osobny parametr 9, którego nie liczymy). Nie mówi też, czy przerwa jest słyszalna w konkretnym filmie: zależy to od tego, czy miks umieszcza tam dźwięki.
 
 ## Źródła
 
