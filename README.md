@@ -4,9 +4,11 @@
 
 Wczytaj plan salonu, wskaż telewizor i kanapę, a program rozstawi głośniki zgodnie z kątami Dolby i pokaże, na których miejscach będzie dobrze słychać.
 
-### [▶ Otwórz aplikację](https://volter2pl.github.io/atmos/)
+### [▶ Otwórz planer z MCP](https://atmos.volter.net/)
 
-Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza komputera.
+[Wydanie na GitHub Pages](https://volter2pl.github.io/atmos/) jest publikowane osobno z `main`; może nie zawierać funkcji z brancha MCP.
+
+Działa w przeglądarce, bez konta i bez instalacji. Obraz Twojego planu nie opuszcza komputera.
 
 ![Plan salonu z układem 5.1.4, mapą odsłuchu i ocenami miejsc trzech domowników](docs/screenshot.png)
 
@@ -21,6 +23,7 @@ Działa w przeglądarce, bez konta i bez instalacji. Twój plan nie opuszcza kom
 - **Daje wymiary do montażu.** Długość widać na każdej ścianie, a odległości od ścian przy każdym głośniku i telewizorze. Miarką zmierzysz resztę.
 - **Podpowiada ustawienia amplitunera.** Dostajesz startowe opóźnienia i poziomy dla każdego głośnika.
 - **Zapisuje projekt do pliku.** Wyeksportujesz plan razem z układem i otworzysz go na innym komputerze albo wyślesz komuś do sprawdzenia.
+- **Planuje z AI.** Podłącz ChatGPT albo agenta w terminalu, a sprawdzi za Ciebie wiele ustawień, pokaże rzut w czacie i odda gotowy projekt.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
 Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu, i **5.1.4 hybrydowy**: dwa głośniki w suficie z przodu i dwa odbijające na surroundach. Dla głośników odbijających program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Ocena miejsca mówi, jak dobrze gra wybrany system. Osobna skala pokazuje, co daje sam system: przód, wokół i górę. Aplikacja jest po polsku i najwygodniej działa na komputerze.
@@ -40,7 +43,11 @@ Kąty pochodzą z oficjalnych kart Dolby. Oceny miejsc uwzględniają poziom i k
 
 Model nie uwzględnia odbić (poza odbiciem od sufitu dla głośników Atmos Enabled), mebli ani rezonansów basu. Pomaga wybrać ustawienie, ale nie zastępuje kalibracji mikrofonem.
 
-## Dla agentów AI
+## Planowanie z ChatGPT i agentami AI
+
+Kliknij ikonę „Zaplanuj z AI” na górnym pasku. ChatGPT łączy się z planerem przez serwer MCP: wysyłasz projekt (bez obrazu rzutu), wklejasz do czatu gotową wiadomość z kodem i dostajesz oceny, rysunek oraz link z wynikiem. Agenci w terminalu, np. Claude Code i Codex, używają tego samego serwera lokalnie, jako jednego pliku. Uruchomienie własnego serwera (`docker compose up -d`), narzędzia i prywatność: [docs/mcp.md](docs/mcp.md).
+
+### Polecenia bez MCP
 
 Aplikację można obsługiwać poleceniami zamiast myszą. W konsoli przeglądarki jest obiekt `atmos`, a przy starcie wypisuje się jego opis (`atmos.help()`). Agent czyta tam pokój w metrach, wybiera i przesuwa głośniki, ocenia miejsca i zapisuje projekt. To samo działa bez przeglądarki na wyeksportowanym pliku:
 
@@ -59,6 +66,7 @@ npm install
 npm run dev      # http://localhost:5173/atmos/
 npm test         # testy geometrii, modelu, miarek i kontraktu API agentów
 npm run build    # wersja produkcyjna w dist/
+npm run build:mcp  # serwery MCP, każdy w jednym pliku
 ```
 
 Stos: React, TypeScript, Vite, Mantine i Konva.
@@ -72,6 +80,8 @@ Stos: React, TypeScript, Vite, Mantine i Konva.
 - `src/blankPlan.ts` – pusty arkusz dla projektów bez rzutu
 - `src/projectFile.ts` – eksport i import projektu (`.atmos.json`)
 - `src/components/` – interfejs
+- `src/drawing.ts` – rzut z głośnikami jako SVG
+- `src/mcp/`, `src/share.ts` – serwer MCP i wymiana projektów z nim; opis w [docs/mcp.md](docs/mcp.md)
 - `src/agent/` – API dla agentów AI; zasady w [docs/agent-api.md](docs/agent-api.md)
 
 Push do `main` uruchamia testy i publikuje aplikację na GitHub Pages. W nowym repozytorium ustaw raz **Settings → Pages → Source: GitHub Actions**.

@@ -22,6 +22,10 @@ const edited = async (f: (d: any) => void) => {
 }
 
 describe('plik projektu', () => {
+  it('pamięta wyłączenie snapa, a starsze projekty mają go domyślnie włączonego', async () => {
+    expect((await edited((d) => { d.settings.angleSnap = false })).angleSnap).toBe(false)
+    expect((await edited((d) => { delete d.settings.angleSnap })).angleSnap).toBe(true)
+  })
   it('eksport i import odtwarzają cały projekt razem z obrazem planu', async () => {
     const back = parseProject(await serializeProject(project))
     const { plan, placements, ...rest } = back

@@ -18,6 +18,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - run: npm run build:mcp
 
   build:
     runs-on: ubuntu-latest
@@ -29,6 +30,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Adres serwera MCP, np. https://atmos.example.com (Settings → Secrets and variables → Actions → Variables)
+          VITE_MCP_URL: ${{ vars.MCP_URL }}
       - uses: actions/upload-pages-artifact@v5
         with: { path: dist }
 

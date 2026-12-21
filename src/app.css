@@ -347,3 +347,8 @@ li[data-state='current'] .step-dot { background: #fff; border-color: #fff; color
   .pulse, .art-map { animation: none; }
   .step, .chevron, .layout-tile { transition: none; }
 }
+
+/* ---------------------------------------------------------------- planowanie z AI */
+
+.ai-picture { display: block; width: 100%; max-height: 60dvh; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
+.ai-code { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }

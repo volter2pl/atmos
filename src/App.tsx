@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ConfigPanel } from './components/ConfigPanel'
 import { InfoPanel } from './components/InfoPanel'
 import { PlanCanvas } from './components/PlanCanvas'
+import { AiResult } from './components/AiResult'
 import { TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
 import { bindUndoKeys } from './history'
@@ -34,6 +35,7 @@ export function App() {
           </div>
         </>
       ) : <Welcome />}
+      <AiResult />
     </div>
   )
 }

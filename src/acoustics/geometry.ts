@@ -72,6 +72,46 @@ function constrainReflected(host: Placement | undefined, fwd: number, right: num
 export const reach = (def: BedDef): Pick<AngleRange, 'min' | 'max'> =>
   def.offset ? { min: -def.offset, max: def.offset } : def.azimuth
 
+/** Wzorzec jest punktem odniesienia; min/max obejmują już dopuszczalne odstępstwa. */
+export const idealAngle = (def: SpeakerDef): number | null =>
+  def.kind === 'bed' ? def.azimuth.ideal : def.kind === 'top' ? def.elevation.ideal : null
+
+/** Przecięcie wzorca kąta bocznego z linią prowadzoną od faktycznej pozycji L/R. */
+export function topReference(def: SpeakerDef, frontRight: number | undefined, h: number) {
+  if (def.kind !== 'top' || frontRight === undefined) return null
+  return {
+    referenceSpeaker: def.side < 0 ? 'L' as const : 'R' as const,
+    fwd: h / Math.tan(toRad(def.elevation.ideal)), right: frontRight,
+  }
+}
+
+export function topReferenceOf(def: SpeakerDef, placements: Placements, h: number) {
+  const front = placements[def.side < 0 ? 'L' : 'R']
+  return topReference(def, front?.kind === 'bed' ? placementToLocal(front, h).right : undefined, h)
+}
+
+/** Dwa niezależne przyciągania myszy. toleranceM to zasięg chwytania, nie tolerancja montażowa Dolby. */
+export function snapReference(def: SpeakerDef, placements: Placements, fwd: number, right: number, h: number, toleranceM: number) {
+  const target = snapIdeal(def, fwd, right, h)
+  const ref = topReferenceOf(def, placements, h)
+  return ref && Math.abs(right - ref.right) <= toleranceM ? { ...target, right: ref.right } : target
+}
+
+/** Przyciąganie przy przeciąganiu; zachowuje promień dla bed i rozstaw boczny dla top. */
+export function snapIdeal(def: SpeakerDef, fwd: number, right: number, h: number, toleranceDeg = 2): { fwd: number; right: number } {
+  const ideal = idealAngle(def)
+  if (ideal === null) return { fwd, right }
+  if (def.kind === 'top') {
+    const angle = toDeg(Math.atan2(h, fwd))
+    return Math.abs(angle - ideal) <= toleranceDeg ? { fwd: h / Math.tan(toRad(ideal)), right } : { fwd, right }
+  }
+  const target = ideal * (def.side || 1)
+  const angle = toDeg(Math.atan2(right, fwd))
+  if (Math.abs(wrapDeg(angle - target)) > toleranceDeg) return { fwd, right }
+  const distance = Math.hypot(fwd, right)
+  return { fwd: distance * Math.cos(toRad(target)), right: distance * Math.sin(toRad(target)) }
+}
+
 /**
  * Przyciąganie głośnika centralnego przy przeciąganiu: do środka telewizora albo do osi zestawu [m w bok od osi].
  * Obie linie są prostopadłe do ekranu; gdy telewizor wisi na wprost, to ta sama linia.

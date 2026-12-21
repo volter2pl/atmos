@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { coverageOf } from './coverage'
-import { constrain, defaultPlacements, heightAboveEars, movePlacement, placementToLocal, snapModules } from './geometry'
+import { constrain, defaultPlacements, heightAboveEars, movePlacement, placementToLocal, snapModules, snapReference } from './geometry'
 import { getLayout, playing } from './layouts'
 import { createEvaluator, speakerReadouts, toSources } from './model'
 import { suggestion, weakestPart } from './seats'
@@ -38,6 +38,15 @@ describe('układ 5.1.4 hybrydowy', () => {
     const surrounds = movePlacement(hybrid, p, 'Ls', -1, -2, H, true)
     expect([surrounds.TFL, surrounds.TFR]).toEqual([p.TFL, p.TFR])
     expect(surrounds.SDL).toMatchObject({ fwd: expect.closeTo(-1, 1), right: expect.closeTo(-2, 1) })
+  })
+
+  it('przyciąganie myszą: sufitowe do 45° i linii L/R, a moduł bez kąta wzorcowego zostaje tam, gdzie go puszczono', () => {
+    const def = (id: string) => hybrid.speakers.find((s) => s.id === id)!
+    const line = placementToLocal(p.L, H).right
+    const top = snapReference(def('TFL'), p, H + 0.03, line + 0.05, H, 0.1)
+    expect(top.fwd).toBeCloseTo(H)
+    expect(top.right).toBeCloseTo(line)
+    expect(snapReference(def('SDL'), p, -1, -2.5, H, 0.1)).toEqual({ fwd: -1, right: -2.5 })
   })
 
   it('dosunięcie do ścian trzyma moduły na surroundach, a sufitowe w kątach Dolby', () => {

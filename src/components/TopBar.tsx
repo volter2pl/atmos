@@ -1,16 +1,18 @@
 import { ActionIcon, Button, Tooltip } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconArrowBackUp, IconArrowForwardUp, IconCheck, IconDownload, IconHelpCircle, IconRestore } from '@tabler/icons-react'
+import { IconArrowBackUp, IconArrowForwardUp, IconCheck, IconDownload, IconHelpCircle, IconRestore, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { redo, revertToFile, undo, useHistory } from '../history'
 import { downloadProject } from '../projectFile'
 import { differsFromFile, useProject } from '../store'
+import { AiModal } from './AiModal'
 import { HelpModal } from './HelpModal'
 import { STEP_INFO, useSteps } from './steps'
 
 export function TopBar() {
   const hasPlan = useProject((s) => s.plan !== null)
   const [help, { open, close }] = useDisclosure(false)
+  const [ai, aiModal] = useDisclosure(false)
   return (
     <header className="topbar">
       <div className="brand">
@@ -20,12 +22,18 @@ export function TopBar() {
       <Stepper />
       <div className="topbar-actions">
         {hasPlan && <ProjectActions />}
+        <Tooltip label="Zaplanuj z AI: ChatGPT albo agent w terminalu">
+          <ActionIcon variant="subtle" color="gray" size="lg" className="on-dark" aria-label="Zaplanuj z AI" onClick={aiModal.open}>
+            <IconSparkles size={20} />
+          </ActionIcon>
+        </Tooltip>
         <Tooltip label="Jak to liczymy">
           <ActionIcon variant="subtle" color="gray" size="lg" className="on-dark" aria-label="Jak to liczymy" onClick={open}>
             <IconHelpCircle size={20} />
           </ActionIcon>
         </Tooltip>
       </div>
+      <AiModal opened={ai} onClose={aiModal.close} />
       <HelpModal opened={help} onClose={close} />
     </header>
   )
