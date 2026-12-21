@@ -1,0 +1,21 @@
+# Serwer MCP programu Atmos Planer: docker compose up -d
+# Ustawienia możesz zmienić w pliku .env. Instrukcja: docs/mcp.md.
+services:
+  atmos-mcp:
+    build: .
+    image: atmos-mcp
+    restart: unless-stopped
+    ports:
+      # Tylko lokalnie: HTTPS i domenę zapewnia reverse proxy na tym samym komputerze.
+      - "${BIND:-127.0.0.1}:${PORT:-8787}:8787"
+    environment:
+      APP_URL: ${APP_URL:-https://volter2pl.github.io/atmos/}
+      TTL_HOURS: ${TTL_HOURS:-24}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1.5
+    logging:
+      options: { max-size: 10m, max-file: "3" }

@@ -18,6 +18,8 @@ npm run -s atmos -- projekt.atmos.json -e "atmos.layout.select('5.1.4'); return 
 
 Wynik trafia na stdout (tekst bez zmian, reszta jako JSON), komunikaty na stderr. Szczegóły: `atmos.help('cli')`. W Node nie da się wczytać planu PDF ani obrazu. Tę część robi operator w aplikacji. Bez rzutu można zacząć także w Node: `atmos.plan.blank()` i `atmos.walls.add(...)`.
 
+**Przez MCP.** ChatGPT i inni agenci używają tych samych poleceń przez serwer MCP: [mcp.md](mcp.md).
+
 **Typowa współpraca.** Operator wczytuje rzut, ustawia skalę, wysokość, ściany, telewizor i miejsca, eksportuje `.atmos.json` i daje go agentowi z poleceniem typu „dobierz głośniki w systemie 5.1.4 albo zaproponuj najlepszy”. Agent pracuje na API (`atmos.help('start')`) i oddaje plik zapisany przez `atmos.project.save()`, który operator otwiera w aplikacji.
 
 ## Budowa
@@ -28,6 +30,8 @@ Wynik trafia na stdout (tekst bez zmian, reszta jako JSON), komunikaty na stderr
 | `src/agent/help.ts` | Tematy helpa wspólne dla wielu poleceń: `start`, `coords`, `model`, `cli`. |
 | `src/agent/browser.ts` | Środowisko przeglądarki: `window.atmos`, pobieranie pliku, wczytywanie planu (pdf.js), komunikat w konsoli. |
 | `src/agent/cli.ts`, `scripts/atmos.mjs` | Środowisko Node: pliki na dysku, REPL i `-e`. Node uruchamia źródła `.ts` bez budowania. |
+| `src/mcp/` | Serwer MCP: te same polecenia na kopii projektu, opis w [mcp.md](mcp.md). |
+| `src/drawing.ts` | Rzut jako SVG dla `atmos.draw()`, serwera MCP i podglądu wyniku. |
 | `src/analysis.ts` | Wyniki wspólne dla interfejsu i API: oceny miejsc, uwagi (`warnings`), pełna analiza układu. |
 | `src/agent/api.test.ts`, `src/agent/cli.test.ts` | Test kontraktu i test uruchomienia w Node. |
 
@@ -37,7 +41,7 @@ API działa na tym samym stanie (`useProject` w `src/store.ts`) i tych samych ak
 
 Agenci, którzy korzystają z API, opierają się na nazwach poleceń, argumentach i polach wyników. Prompty i skrypty operatorów powstają poza tym repozytorium, więc test ich nie wyłapie. Dlatego:
 
-1. **Każda nowa funkcja aplikacji dostaje polecenie w API.** Jeśli operator może coś zrobić myszą, agent musi móc to zrobić poleceniem. Dodaj `def(...)` w `src/agent/api.ts` z krótkim opisem (`summary`) i, gdy trzeba, szczegółami (`details`). Dopisz nazwę do listy `COMMANDS` w `src/agent/api.test.ts` i podnieś wersję pomocniczą w `API_VERSION` (np. 1.0.0 → 1.1.0).
+1. **Każda nowa funkcja aplikacji dostaje polecenie w API.** Jeśli operator może coś zrobić myszą, agent musi móc to zrobić poleceniem. Dodaj `def(...)` w `src/agent/api.ts` z krótkim opisem (`summary`) i, gdy trzeba, szczegółami (`details`). Dopisz nazwę do listy `COMMANDS` w `src/agent/api.test.ts` i podnieś wersję pomocniczą w `API_VERSION` (np. 1.0.0 → 1.1.0). Zdecyduj też, czy polecenie ma działać przez MCP: listy `CHANGES` i `QUERIES` w `src/mcp/engine.ts` (pilnuje tego `src/mcp/mcp.test.ts`).
 2. **Nie zmieniaj ani nie usuwaj tego, co istnieje.** Nazwy poleceń, kolejność i znaczenie argumentów, nazwy i jednostki pól wyniku, kody uwag (`warnings[].code`) oraz tematy helpa są stałe. Nowe pola i nowe, opcjonalne argumenty wolno dodawać. Zmiana łamiąca wymaga decyzji właściciela projektu, podniesienia wersji głównej i wpisu w historii zmian poniżej.
 3. **API nie liczy niczego po swojemu.** Oceny, uwagi i ograniczenia biorą się z tych samych funkcji co interfejs (`src/analysis.ts`, `src/acoustics/*`, akcje store). Jeśli dodajesz do interfejsu nowy wynik lub ostrzeżenie, policz je w funkcji wspólnej i pokaż w obu miejscach. Nowe ostrzeżenie to nowy kod w `Warning` i tekst w `WARNING_TEXT`.
 4. **Jednostki i układy współrzędnych są stałe.** Metry, stopnie, dB i ms. Punkty przyjmujemy jako `{x,y}` (metry planu), `{fwd,right}` (metry względem słuchacza) i `{px,py}` (piksele planu), opisane w `atmos.help('coords')`. Nowe polecenia przyjmują punkty przez `toPx(...)` i zwracają je przez `out(...)`.
@@ -58,3 +62,4 @@ Agenci, którzy korzystają z API, opierają się na nazwach poleceń, argumenta
 - **2.3.0** – same dodatki: meble (`furniture.list`, `add`, `move`, `resize`, `rename`, `remove`) i pole `furniture` w `state()`. Meble nie wpływają na oceny.
 - **2.4.0** – same dodatki: układ `2.1` (bez C, surroundów i sufitu; na końcu listy `layouts()` i `compare()`), pole `system` w `layouts()`, `compare()` i `evaluate()` (`category`, `coverage`, `speakers`, `largestGapDeg`, `rp22Level`, `note`) oraz pola `phantom` (głos jest źródłem pozornym między L i R) i `collapsed` (głos słychać tylko z jednego głośnika) w części `dialog`. Oceny miejsc są w skali wybranego układu. Agent, który porównuje układy, powinien patrzeć na `system`, a nie tylko na `summary`: 2.1 też może mieć 4.
 - **2.5.0** – same dodatki: opcja `mode` (`'film'` domyślnie, `'stereo'`) w `options.get` i `options.set`, pole `mode` w `evaluate()` i `plays` w `speakers.list()`. W trybie `stereo` grają tylko L, R i SW: zamiast części `dialog`, `surround`, `top` i `reflection` jest `stage` (z polem `widthDeg` i `issue: 'narrow'`), `rating` ma nazwy opisujące miejsce wokalu, a uwagi dotyczą tylko grających głośników. Nowe uwagi, tylko w tym trybie: `stereo-angle`, `stereo-asymmetry`. Pole `system` nadal opisuje cały układ. Wyniki trybu `film` się nie zmieniły, a starsze projekty otwierają się w nim.
+- **2.6.0** – same dodatki: `draw({map?})` (rzut jako SVG) oraz `project.share()` i `project.receive(kod, {replace?})` (wymiana projektu z serwerem MCP, tylko w przeglądarce z ustawionym serwerem). Temat helpa `start` mówi teraz wprost, że celem jest dobry odsłuch dla wszystkich osób, a główne miejsce jest punktem odniesienia.

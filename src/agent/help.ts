@@ -16,6 +16,11 @@ export const TOPICS: Record<string, string> = {
 7. atmos.map()               – szybki podgląd mapy ocen jako tekst.
 8. atmos.project.save()      – oddaj operatorowi plik projektu z wynikiem.
 
+Cel: dobry odsłuch dla WSZYSTKICH osób na planie. Główne miejsce jest punktem odniesienia dla kątów i odległości głośników,
+a nie ważniejszym słuchaczem. Najpierw podnoś najsłabsze miejsce (summary.worst), potem średnią (summary.mean); nie poprawiaj
+jednego miejsca kosztem innych. Przy tych samych ocenach wybierz ustawienie prostsze w montażu, z mniejszą liczbą uwag (warnings).
+Jeśli operator powie, że zależy mu na jednym miejscu, jego zdanie jest ważniejsze.
+
 Czego API nie wie: gdzie są drzwi i okna, jeśli nie ma ich na ścianach; gdzie stoją meble, których operator nie dodał (state().furniture); jakie głośniki operator ma lub chce kupić.
 Dopytaj operatora, zanim zaproponujesz miejsce, którego nie widać w danych (np. ściana za kanapą bez zaznaczenia).
 Plan możesz obejrzeć: w przeglądarce zrzutem ekranu, w Node przez atmos.plan.save('plan.png').`,

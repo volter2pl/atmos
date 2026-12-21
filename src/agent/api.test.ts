@@ -13,7 +13,7 @@ import { TOPICS } from './help'
  */
 const COMMANDS = [
   'help', 'status', 'state', 'convert', 'distance', 'undo', 'redo',
-  'project.open', 'project.save', 'project.export', 'project.revert', 'project.close',
+  'project.open', 'project.save', 'project.export', 'project.share', 'project.receive', 'project.revert', 'project.close',
   'plan.load', 'plan.blank', 'plan.info', 'plan.save',
   'room.set', 'scale.set', 'tv.set', 'tv.move', 'tv.size', 'listener.move',
   'walls.list', 'walls.add', 'walls.remove', 'walls.move', 'walls.clear', 'walls.distances',
@@ -23,7 +23,7 @@ const COMMANDS = [
   'options.get', 'options.set',
   'people.list', 'people.add', 'people.move', 'people.rename', 'people.remove',
   'measures.list', 'measures.add', 'measures.remove',
-  'evaluate', 'probe', 'map', 'preview',
+  'evaluate', 'probe', 'map', 'draw', 'preview',
   'ui.goto', 'view.rotate',
 ]
 

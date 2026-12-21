@@ -7,6 +7,8 @@ const base = process.env.BASE_PATH ?? '/atmos/'
 
 export default defineConfig({
   base,
+  // Serwer MCP wstawia rasteryzator do paczki przez ?inline (src/mcp/raster.ts); potrzebne też testom.
+  assetsInclude: ['**/*.wasm'],
   build: { chunkSizeWarningLimit: 1500 },
   plugins: [
     react(),
@@ -15,6 +17,8 @@ export default defineConfig({
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,pfb,ttf,woff2}'],
+        // Serwer MCP do pobrania to plik, a nie strona aplikacji.
+        navigateFallbackDenylist: [/\.mjs$/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
       manifest: {

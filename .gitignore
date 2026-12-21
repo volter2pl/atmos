@@ -1,6 +1,8 @@
 /notes
 node_modules
 dist
+dist-mcp
+.env
 dev-dist
 public/pdfjs
 *.local

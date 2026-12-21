@@ -6,6 +6,7 @@ import { NAME_LENGTH, PART_NAME, personName, ratingOf, reason, weakestPart } fro
 import { ENABLED } from '../acoustics/reflection'
 import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
 import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
+import { drawProject } from '../drawing'
 import { analyzeDesign, roomArea, tvWallDistances, type Warning } from '../analysis'
 import { asOneStep, redo, revertToFile, undo, useHistory, withoutTrace } from '../history'
 import { lengthM, resolveMeasure, type Anchor, type WallLine } from '../measures'
@@ -24,7 +25,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.5.0'
+export const API_VERSION = '2.6.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -38,6 +39,10 @@ export interface Env {
   saveProject: (json: string, target: string | undefined, p: Project) => Promise<string>
   loadPlan?: (source: unknown, page: number | undefined) => Promise<{ plan: ImportedPlan; fileName: string }>
   savePlan?: (p: Project, target: string) => Promise<string>
+  /** Wysyła projekt bez obrazu planu na serwer dla agentów i zwraca jego kod */
+  shareProject?: (p: Project) => Promise<{ code: string; expires: string; mcpUrl: string }>
+  /** Wczytuje wynik agenta z serwera; changes = nałożono na bieżący projekt, project = otwarto jako nowy */
+  receiveProject?: (code: string, replace: boolean) => Promise<'changes' | 'project'>
 }
 
 interface Command {
@@ -491,6 +496,19 @@ export function createApi(env: Env) {
     return { saved: where }
   }, 'Plik zawiera plan i wszystkie ustawienia, więc operator otworzy go w aplikacji tak samo jak własny eksport.')
   def('project.export', '()', 'Zwraca projekt jako tekst JSON (z obrazem planu w base64; bywa duży).', async () => serializeProject({ ...S(), plan: needPlan(S()) }))
+  def('project.share', '()', 'Tylko przeglądarka: wysyła projekt BEZ obrazu planu na serwer MCP i zwraca {code, expires, mcpUrl}.', async () => {
+    if (!env.shareProject) return fail('project.share działa tylko w planerze w przeglądarce, który ma ustawiony serwer MCP. W Node agent czyta plik projektu wprost.')
+    needScale(S())
+    return env.shareProject(S())
+  }, 'To samo co „Zaplanuj z AI” w interfejsie. Kod podaje się agentowi połączonemu z serwerem MCP (np. ChatGPT); każdy, kto zna kod, może odczytać projekt, dopóki nie wygaśnie. ' +
+    'Wysyłane są wymiary, ściany, meble, osoby z imionami i głośniki; obraz planu i nazwa pliku zostają u operatora. Wywołuj tylko za zgodą operatora.')
+  def('project.receive', '(kod, {replace?})', 'Tylko przeglądarka: wczytuje wynik agenta z serwera MCP; zwraca {applied, ...status}.', async (code: string, o?: { replace?: unknown }) => {
+    if (!env.receiveProject) return fail('project.receive działa tylko w planerze w przeglądarce, który ma ustawiony serwer MCP.')
+    if (typeof code !== 'string') return fail('project.receive: podaj kod wyniku.')
+    const applied = await env.receiveProject(code, o?.replace === true)
+    return { applied, ...status() }
+  }, "applied 'changes': wynik powstał z bieżącego projektu, więc zmieniły się same ustawienia (jeden krok historii, undo cofa). " +
+    "'project': wynik otwarto jako nowy projekt bez obrazu planu. Gdy zastąpiłby inny otwarty projekt, polecenie zgłasza błąd, chyba że podasz {replace: true}.")
   def('project.revert', '()', 'Przywraca stan z ostatnio wczytanego lub zapisanego pliku.', () => { revertToFile(); return status() })
   def('project.close', '()', 'Usuwa bieżący projekt (jak „Usuń i wczytaj nowy”). Nie da się cofnąć – najpierw project.save().', () => { S().restart(); return status() })
   def('plan.load', '(źródło, {page}?)', 'Wczytuje nowy plan: File/Blob, URL lub data URL obrazu albo PDF. Tylko przeglądarka.', async (source: unknown, o?: { page?: number }) => {
@@ -804,6 +822,11 @@ export function createApi(env: Env) {
     return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)) }
   })
   def('map', '({step?})', 'Mapa ocen jako tekst (cyfry 1–4) ze ścianami, głośnikami i osobami; step 0,05–1 m, domyślnie 0,25.', asciiMap)
+  def('draw', '({map?})', 'Rzut z głośnikami, ocenami miejsc i mapą jako tekst SVG; {map: false} bez mapy.', (o?: { map?: unknown }) => {
+    if (o?.map !== undefined && typeof o.map !== 'boolean') fail('draw: map to true albo false.')
+    needScale(S())
+    return drawProject(S(), { map: o?.map !== false })
+  }, 'Do pokazania operatorowi. Rysuje ściany, meble, telewizor, głośniki i osoby w obrocie widoku operatora (viewRotation). Obrazu wczytanego planu nie zawiera.')
   def('preview', '(fn)', 'Wykonuje fn(atmos) i cofa wszystkie zmiany bez śladu; zwraca wynik fn. Do sprawdzania wariantów.', (fn: (a: unknown) => unknown) => {
     if (typeof fn !== 'function') fail('preview: podaj funkcję, np. atmos.preview(a => { a.speakers.move(...); return a.evaluate().summary }).')
     return withoutTrace(() => {

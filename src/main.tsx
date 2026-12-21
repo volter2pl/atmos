@@ -6,6 +6,7 @@ import { createTheme, MantineProvider, type MantineColorsTuple } from '@mantine/
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { installConsoleApi } from './agent/browser'
+import { watchShared } from './share'
 import { restoreProject } from './store'
 
 /** Błękit z mapy odsłuchu (poziom „Bardzo dobrze”), żeby przyciski i mapa mówiły jednym kolorem. */
@@ -30,6 +31,7 @@ const theme = createTheme({
 })
 
 void restoreProject().then(() => {
+  watchShared()
   installConsoleApi()
   createRoot(document.getElementById('root')!).render(
     // Plany są czarne na białym, więc aplikacja celowo ma tylko jasny motyw.
