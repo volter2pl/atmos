@@ -35,6 +35,8 @@ const SNAP_PX = 22
 const CENTER_SNAP_PX = 10
 /** Zaokrąglenie długości ściany rysowanej na pustym arkuszu [m] */
 const SHEET_STEP = 0.05
+/** Zaokrąglenie przy przeciąganiu ścian (na pustym arkuszu) i boków mebli [m]; większe byłoby widać jako skoki */
+const DRAG_STEP = 0.01
 const cm = (m: number) => `${Math.round(m * 100)} cm`
 /** Obraca wektor o deg stopni (zgodnie z ruchem wskazówek zegara na ekranie, bo oś y idzie w dół). */
 const turn = (v: Point, deg: number): Point => {
@@ -58,7 +60,7 @@ export function PlanCanvas() {
   const [tvHover, setTvHover] = useState(false)
   /** Ściana wskazana myszą i stan sprzed jej przeciągania */
   const [wallHover, setWallHover] = useState<string | null>(null)
-  const [wallDrag, setWallDrag] = useState<{ walls: Wall[]; measures: Measure[] } | null>(null)
+  const [wallDrag, setWallDrag] = useState<{ walls: Wall[]; measures: Measure[]; from: Point } | null>(null)
   /** Długość ściany wpisywana z klawiatury [cm] */
   const [typed, setTyped] = useState('')
   const plan = p.plan!
@@ -180,7 +182,7 @@ export function PlanCanvas() {
     let offset = by.x * n.x + by.y * n.y
     if (a.x === b.x || a.y === b.y) {
       const others = base.walls.flatMap((w) => w.points).filter((q) => Math.abs(along(q)) > 1e-6)
-      offset = along(alignCorner({ x: a.x + n.x * offset, y: a.y + n.y * offset }, a, others, 8 * u, sheetStep).point)
+      offset = along(alignCorner({ x: a.x + n.x * offset, y: a.y + n.y * offset }, a, others, 8 * u, plan.blank && scale ? DRAG_STEP * scale : null).point)
     }
     p.moveWall(id, index, offset, base)
   }
@@ -345,12 +347,13 @@ export function PlanCanvas() {
                   onMouseEnter={(e) => { if (wallDrag) return; setWallHover(key); setCursorStyle(e, Math.abs(n.x) > Math.abs(n.y) ? 'ew-resize' : 'ns-resize') }}
                   onMouseLeave={(e) => { if (wallDrag) return; setWallHover(null); setCursorStyle(e, '') }}
                   onClick={(e) => { setWallHover(null); setCursorStyle(e, '') }}
-                  onDragStart={() => { asOneStep(() => {}); /* przesunięcie cofa się osobno, nie razem z rysowaniem */ setWallHover(key); setWallDrag({ walls: p.walls, measures: p.measures }) }}
+                  onDragStart={() => { asOneStep(() => {}); /* przesunięcie cofa się osobno, nie razem z rysowaniem */ setWallHover(key); const from = pointer(); if (from) setWallDrag({ walls: p.walls, measures: p.measures, from }) }}
                   onDragMove={(e) => {
                     e.cancelBubble = true
-                    const by = e.target.position()
+                    // Przesunięcie z pozycji myszy: Konva nie ustawia uchwytu ponownie, gdy mysz stoi, więc po wyzerowaniu dałby 0.
                     e.target.position({ x: 0, y: 0 })
-                    if (wallDrag) dragWall(w.id, i, by, wallDrag)
+                    const q = pointer()
+                    if (wallDrag && q) dragWall(w.id, i, { x: q.x - wallDrag.from.x, y: q.y - wallDrag.from.y }, wallDrag)
                   }}
                   onDragEnd={(e) => { e.target.position({ x: 0, y: 0 }); setWallDrag(null); setWallHover(null); setCursorStyle(e, '') }}
                 />
@@ -360,7 +363,7 @@ export function PlanCanvas() {
             {scale && p.step !== 'scale' && p.furniture.map((f) => (
               <FurnitureShape
                 key={`f-${f.id}`} f={f} mode={p.step === 'walls' && !activeWall ? 'edit' : moving ? 'move' : 'ghost'}
-                active={p.hoverFurniture === f.id} walls={p.walls} scale={scale} step={sheetStep ?? 0.01 * scale} u={u} rot={rot} setCursor={setCursorStyle}
+                active={p.hoverFurniture === f.id} walls={p.walls} scale={scale} step={DRAG_STEP * scale} u={u} rot={rot} setCursor={setCursorStyle}
                 onHover={(on) => p.patch({ hoverFurniture: on ? f.id : null })}
                 onChange={(next) => p.updateFurniture(f.id, next)} onDragStart={() => asOneStep(() => {})}
               />

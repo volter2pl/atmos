@@ -31,13 +31,6 @@ export function DesignConfig() {
           {LAYOUTS.map((l) => <LayoutTile key={l.id} layout={l} selected={l.id === p.layoutId} onSelect={() => p.selectLayout(l.id)} />)}
         </div>
       </Section>
-      <Section title="Meble">
-        <Switch
-          label="Przesuwaj meble" disabled={!p.furniture.length} checked={p.movingFurniture}
-          description={p.furniture.length ? 'Głośniki są wtedy zablokowane. Kształt mebla zmienisz w kroku Pokój.' : 'Meble dodasz w kroku Pokój.'}
-          onChange={(e) => p.patch({ movingFurniture: e.currentTarget.checked, measuring: false, hoverFurniture: null })}
-        />
-      </Section>
       {layout && (
         <>
           <Section title="Ustawienie">
@@ -66,6 +59,11 @@ export function DesignConfig() {
               <Switch
                 label="Amplituner skalibrowany" description="Opóźnienia i poziomy wyrównane w punkcie odsłuchu"
                 checked={p.calibrated} onChange={(e) => p.patch({ calibrated: e.currentTarget.checked })}
+              />
+              <Switch
+                label="Przesuwaj meble" disabled={!p.furniture.length} checked={p.movingFurniture}
+                description={p.furniture.length ? 'Głośniki są wtedy zablokowane. Kształt mebla zmienisz w kroku Pokój.' : 'Meble dodasz w kroku Pokój.'}
+                onChange={(e) => p.patch({ movingFurniture: e.currentTarget.checked, measuring: false, hoverFurniture: null })}
               />
               <Button variant="subtle" color="gray" leftSection={<IconRestore size={16} />} onClick={p.resetSpeakers} className="align-start">
                 Przywróć ustawienie zalecane
