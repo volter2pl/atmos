@@ -20,7 +20,7 @@ describe('przykłady z docs/film-i-gry.md', () => {
   it('oceny coraz dalej w bok', () => {
     const e = createEvaluator(layout, sources, true, { fwd: 3, right: 0 })
     const rows = [0.6, 0.9, 1.2, 1.8].map((x) => { const q = e(0, x); return [q.level, Number(q.parts.surround!.value.toFixed(1))] })
-    expect(rows).toEqual([[4, 3.2], [3, 4.8], [2, 6.4], [1, 9.5]])
+    expect(rows).toEqual([[4, 3.2], [3, 4.8], [2, 6.4], [2, 9.5]])
     expect([e(0, 0.75).level, e(0, 0.78).level]).toEqual([4, 3])
   })
   it('układy z testów odsłuchowych: 5.0, L/R ±30°, surroundy ±110°', () => {
@@ -29,6 +29,7 @@ describe('przykłady z docs/film-i-gry.md', () => {
       .map((s) => ({ ...s, pos: { fwd: d * Math.cos(toRad(az[s.def.id])), right: d * Math.sin(toRad(az[s.def.id])), up: 0 } })), true)
     const peters = at(4.2)
     expect([peters(0, 1.3).level, peters(0, 2.6).level, peters(-2.6, 0).level]).toEqual([3, 1, 3])
-    expect(at(2)(0, 1).level).toBe(1)
+    // Conetta: 8,5 dB różnicy surroundów; dalszy surround stoi 0,68 m za osobą, więc nie „z przodu”.
+    expect(at(2)(0, 1).level).toBe(2)
   })
 })

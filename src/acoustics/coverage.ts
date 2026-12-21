@@ -24,6 +24,8 @@ export interface Coverage {
   speakers: number
   /** Największy kąt w poziomie bez żadnego głośnika, dla kątów zalecanych [°] */
   largestGap: number
+  /** Najmniejsza możliwa największa przerwa, gdy pary stoją symetrycznie gdziekolwiek w zakresach karty [°] */
+  reachableGap: number
   /** Najwyższy poziom RP22 (1–4), na jaki pozwala sam skład systemu (parametry 2 i 8); 0 = poniżej skali */
   rp22Level: 0 | 1 | 2 | 4
 }
@@ -46,16 +48,41 @@ export function bySize(a: Layout, b: Layout): number {
   return count(a, 'bed') - count(b, 'bed') || count(a, 'top', 'reflected') - count(b, 'top', 'reflected') || count(a, 'top') - count(b, 'top')
 }
 
+/** Największa przerwa w kręgu głośników na wysokości uszu [°]; kąty ze znakiem strony. */
+function gapOf(angles: number[]): number {
+  const ring = [...angles].sort((a, b) => a - b)
+  return Math.max(...ring.map((a, i) => (i ? a - ring[i - 1] : a + 360 - ring[ring.length - 1])))
+}
+
+/**
+ * Najlepsza największa przerwa w zakresach karty: przegląd co 1° po parach ustawionych symetrycznie (zakresy mają
+ * po kilkanaście stopni, a par jest kilka). Odsunięcie C w stronę telewizora pomijamy: C zostaje na 0°.
+ */
+function reachableGapOf(beds: { side: number; range: { min: number; max: number } }[]): number {
+  const fixed = beds.filter((b) => b.side === 0).map(() => 0)
+  const pairs = beds.filter((b) => b.side > 0).map((b) => b.range)
+  let best = Infinity
+  const walk = (i: number, chosen: number[]) => {
+    if (i === pairs.length) { best = Math.min(best, gapOf([...fixed, ...chosen.flatMap((a) => [a, -a])])); return }
+    const { min, max } = pairs[i]
+    for (let a = min; a <= max; a++) walk(i + 1, [...chosen, a])
+    if ((max - min) % 1) walk(i + 1, [...chosen, max])
+  }
+  walk(0, [])
+  return best
+}
+
 const speakersText = (n: number) => `${n} ${n === 1 ? 'głośnik' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'głośniki' : 'głośników'}`
 
 export function coverageOf(layout: Layout): Coverage {
-  const beds = layout.speakers.flatMap((s) => (s.kind === 'bed' ? [{ id: s.id, az: s.side * s.azimuth.ideal }] : []))
+  const beds = layout.speakers.flatMap((s) => (s.kind === 'bed' ? [{ id: s.id, az: s.side * s.azimuth.ideal, side: s.side, range: s.azimuth }] : []))
   const front = new Set(layout.frontPairs.flat())
   const around = beds.filter((b) => !front.has(b.id)).length
   const tops = layout.speakers.filter((s) => s.kind === 'top').length
   const reflected = layout.speakers.filter((s) => s.kind === 'reflected').length
-  const ring = beds.map((b) => b.az).sort((a, b) => a - b)
-  const largestGap = Math.max(...ring.map((a, i) => (i ? a - ring[i - 1] : a + 360 - ring[ring.length - 1])))
+  const largestGap = gapOf(beds.map((b) => b.az))
+  // Ocena dotyczy systemu, nie ustawienia: liczy się, czy karta pozwala zamknąć przerwy (7.1.2: 90° przy wzorcach, 60° przy 150°).
+  const reachableGap = Math.min(largestGap, reachableGapOf(beds))
   const speakers = beds.length + tops + reflected
   const byCount = speakers >= RP22_SPEAKERS[4] ? 4 : speakers >= RP22_SPEAKERS[2] ? 2 : speakers >= RP22_SPEAKERS[1] ? 1 : 0
 
@@ -67,7 +94,11 @@ export function coverageOf(layout: Layout): Coverage {
         : { grade: 1, text: 'Głos powstaje między L i R. Kto siedzi z boku, słyszy go z bliższego głośnika.' },
       around: !around
         ? { grade: 0, text: 'Brak głośników. Dźwięki z boków i z tyłu można tylko symulować z przodu.' }
-        : { grade: largestGap > GAP_DEG ? 1 : 2, text: `${speakersText(around)} z boków i z tyłu. Największa przerwa między głośnikami: ${Math.round(largestGap)}°.` },
+        : {
+          grade: reachableGap > GAP_DEG ? 1 : 2,
+          text: `${speakersText(around)} z boków i z tyłu. Największa przerwa między głośnikami: ${Math.round(largestGap)}°.` +
+            (largestGap > GAP_DEG && reachableGap <= GAP_DEG ? ` W zakresach Dolby da się ją zmniejszyć do ${Math.round(reachableGap)}°, np. stawiając surroundy tylne bliżej 150°.` : ''),
+        },
       above: tops && reflected
         ? { grade: tops >= FULL_TOPS ? 2 : 1, text: `${speakersText(tops)} w suficie i ${reflected} Atmos Enabled. ${tops + reflected >= FULL_TOPS ? 'Dźwięk porusza się nad głową także między przodem a tyłem' : 'Dźwięk słychać z góry'}, ale odbicie od sufitu jest mniej wyraźne niż głośnik sufitowy.` }
         : tops
@@ -78,6 +109,7 @@ export function coverageOf(layout: Layout): Coverage {
     },
     speakers,
     largestGap,
+    reachableGap,
     // Głośniki odbijające dźwięk od sufitu RP22 dopuszcza najwyżej na poziomie 2 (parametr 8).
     rp22Level: reflected && byCount > 2 ? 2 : byCount,
   }

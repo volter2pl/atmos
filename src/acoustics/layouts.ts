@@ -5,6 +5,7 @@
  *  - 5.1.4 z głośnikami Dolby Atmos Enabled: 5_1_4_atmos_enabled_speaker_setup.pdf
  *  - 2.1: 2_1_virtual_speakers.pdf
  *  - 5.1.4 hybrydowy, sufitowe z przodu i Atmos Enabled z tyłu: 5_1_4_hybrid_overhead_dolby_atmos_enabled_speaker_setup.pdf
+ *  - 7.1.2: 7_1_2_overhead_speaker_setup.pdf
  *
  * Nowy układ = nowy wpis na końcu LAYOUTS; reszta aplikacji nie wymaga zmian. Kolejność widzą agenci (layouts, compare),
  * a interfejs układa systemy od najmniejszego (bySize w coverage.ts).
@@ -28,6 +29,11 @@ interface Base {
 export interface BedDef extends Base {
   kind: 'bed'
   azimuth: AngleRange
+  /**
+   * Surround tylny (Surround Back w RP22 5.6.1): ma stać za wszystkimi miejscami, żeby nikt nie słyszał „tyłu” z boku.
+   * Surroundy boczne (Ls/Rs) tej flagi nie mają.
+   */
+  back?: boolean
   /**
    * Tylko głośnik centralny: o ile stopni od osi można go odsunąć, żeby stanął przed telewizorem wiszącym z boku.
    * Dolby podaje 0°, więc odsunięcie obniża dokładność obrazu (model.ts) i daje uwagę center-off-axis.
@@ -75,6 +81,13 @@ const STEREO_IDS = ['L', 'R', 'SW']
 
 const FRONT: AngleRange = { min: 22, ideal: 26, max: 30 }
 export const SURROUND: AngleRange = { min: 110, ideal: 115, max: 120 }
+/**
+ * 7.1: surroundy boczne i tylne (karta 7.1.2; oba zakresy mieszczą się w ITU-R BS.2051 dla 0+7+0: 85–110° i 120–150°).
+ * Wzorzec to linia przerywana na karcie, tak jak 26° dla L/R i 115° dla Ls/Rs w 5.1 (pomiar rysunku: 90,0° i 135,7°;
+ * 90° i 135° to też wartości nominalne BS.2051). Pomiar i skutki: docs/akustyka.md, część 8.
+ */
+export const SIDE_SURROUND: AngleRange = { min: 90, ideal: 90, max: 110 }
+export const BACK_SURROUND: AngleRange = { min: 135, ideal: 135, max: 150 }
 
 const BED_5_1: SpeakerDef[] = [
   { kind: 'bed', id: 'C', label: 'C', name: 'Centralny', side: 0, azimuth: { min: 0, ideal: 0, max: 0 }, offset: FRONT.min },
@@ -83,6 +96,13 @@ const BED_5_1: SpeakerDef[] = [
   { kind: 'bed', id: 'Ls', label: 'Ls', name: 'Surround lewy', side: -1, mirror: 'Rs', azimuth: SURROUND },
   { kind: 'bed', id: 'Rs', label: 'Rs', name: 'Surround prawy', side: 1, mirror: 'Ls', azimuth: SURROUND },
   { kind: 'sub', id: 'SW', label: 'SW', name: 'Subwoofer', side: 0 },
+]
+
+/** 7.1: Ls/Rs przechodzą na boki, a z tyłu dochodzi para SBL/SBR (nazwy jak w amplitunerach: Surround Back). */
+const BED_7_1: SpeakerDef[] = [
+  ...BED_5_1.map((s) => (s.kind === 'bed' && (s.id === 'Ls' || s.id === 'Rs') ? { ...s, azimuth: SIDE_SURROUND } : s)),
+  { kind: 'bed', id: 'SBL', label: 'SBL', name: 'Surround tylny lewy', side: -1, mirror: 'SBR', azimuth: BACK_SURROUND, back: true },
+  { kind: 'bed', id: 'SBR', label: 'SBR', name: 'Surround tylny prawy', side: 1, mirror: 'SBL', azimuth: BACK_SURROUND, back: true },
 ]
 
 const topPair = (code: string, name: string, elevation: AngleRange): SpeakerDef[] => [
@@ -97,6 +117,8 @@ const enabledPair = (code: string, name: string, hostL: string, hostR: string): 
 ]
 
 const TOP_FRONT = topPair('TF', 'Sufitowy przedni', { min: 30, ideal: 45, max: 55 })
+/** Karty 5.1.2 i 7.1.2 podają dla pary środkowej te same kąty. */
+const TOP_MIDDLE = topPair('TM', 'Sufitowy środkowy', { min: 65, ideal: 80, max: 100 })
 const SURROUND_ENABLED = enabledPair('SD', 'Atmos Enabled surround', 'Ls', 'Rs')
 const FRONT_PAIRS: [string, string][] = [['L', 'C'], ['C', 'R']]
 
@@ -105,7 +127,7 @@ export const LAYOUTS: Layout[] = [
     id: '5.1.2',
     name: '5.1.2 – głośniki sufitowe',
     description: '5 głośników na wysokości uszu, subwoofer, 2 w suficie nad słuchaczem',
-    speakers: [...BED_5_1, ...topPair('TM', 'Sufitowy środkowy', { min: 65, ideal: 80, max: 100 })],
+    speakers: [...BED_5_1, ...TOP_MIDDLE],
     frontPairs: FRONT_PAIRS,
   },
   {
@@ -144,6 +166,13 @@ export const LAYOUTS: Layout[] = [
     description: '5 głośników na wysokości uszu, subwoofer, 2 głośniki w suficie z przodu i 2 moduły odbijające dźwięk od sufitu na surroundach',
     receiver: 'Top Front + Surround Dolby',
     speakers: [...BED_5_1, ...TOP_FRONT, ...SURROUND_ENABLED],
+    frontPairs: FRONT_PAIRS,
+  },
+  {
+    id: '7.1.2',
+    name: '7.1.2 – głośniki sufitowe',
+    description: '7 głośników na wysokości uszu: surroundy z boków i z tyłu, subwoofer, 2 w suficie nad słuchaczem. Tylne potrzebują miejsca za kanapą',
+    speakers: [...BED_7_1, ...TOP_MIDDLE],
     frontPairs: FRONT_PAIRS,
   },
 ]

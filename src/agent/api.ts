@@ -4,6 +4,7 @@ import { getLayout, LAYOUTS, MODES, playing, plays, type Layout, type Mode, type
 import { computeGrid, createEvaluator, type Level, type Part, type PartId, type Quality } from '../acoustics/model'
 import { NAME_LENGTH, PART_NAME, personName, ratingOf, reason, weakestPart } from '../acoustics/seats'
 import { ENABLED } from '../acoustics/reflection'
+import { directionName, seatRing, type SeatRing } from '../acoustics/ring'
 import { isBlocked, wallDistances, wallLength, wallNormal } from '../acoustics/walls'
 import { FURNITURE_MAX, FURNITURE_MIN, furnitureGaps, furnitureName, MAX_FURNITURE } from '../furniture'
 import { drawProject } from '../drawing'
@@ -25,7 +26,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.9.0'
+export const API_VERSION = '2.10.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -127,8 +128,16 @@ const systemOut = (layout: Layout) => {
   return {
     category: c.category,
     coverage: Object.fromEntries(AREAS.map((id) => [id, c.areas[id]])),
-    speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
+    speakers: c.speakers, largestGapDeg: r(c.largestGap, 0), reachableGapDeg: r(c.reachableGap, 0), rp22Level: c.rp22Level, note: rp22Text(c),
   }
+}
+/** Otoczenie z miejsca: osobna skala RP22 (parametr 5), bez wpływu na level. */
+const ringOut = (ring: SeatRing | null) => ring && {
+  largestGapDeg: r(ring.largest, 1),
+  rp22Level: ring.level,
+  gaps: ring.gaps.map((g) => ({
+    fromDeg: r(g.from, 1), toDeg: r(g.to, 1), widthDeg: r(g.width, 1), between: g.between, direction: directionName((g.from + g.to) / 2),
+  })),
 }
 const qualityOut = (q: Quality) => ({
   level: q.level,
@@ -168,6 +177,9 @@ const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
     `L i R stoją pod kątem ${r(w.deg, 0)}° do siebie; do muzyki normy (RP22, EBU, ITU) zalecają 60°. Popraw: atmos.speakers.move('L', {azimuth: 30}) – to nadal zakres Dolby. Głośniki służą też do filmu, więc sprawdź ocenę w obu trybach.`,
   'stereo-asymmetry': (w: { left: number; right: number }) =>
     `L ma do ściany bocznej ${r(w.left, 2)} m, a R ${r(w.right, 2)} m; nierówne odbicia mogą przesuwać scenę. Ocena tego nie liczy.`,
+  'back-not-behind': (w: { speakers: string[]; seats: string[] }) =>
+    `${w.speakers.join(', ')} nie stoją za miejscem: ${w.seats.join(', ')}. RP22 (5.6.1) stawia surroundy tylne za ostatnim rzędem, żeby nikt nie słyszał tyłu z boku. ` +
+    'Odsuń je do tyłu (speakers.move z większym azimuth albo distance). Gdy miejsca stoją przy tylnej ścianie, RP22 (4.1.4) zaleca układ bez surroundów tylnych: sprawdź 5.1.2.',
 }
 const warningOut = (w: Warning) => {
   const { code, ...rest } = w
@@ -222,6 +234,7 @@ function evaluation(p: Project) {
     id: s.id, name: s.name, at: out(localPx(s.at)), blocked: s.blocked,
     ...(s.blocked ? {} : qualityOut(s.q)),
     suggestion: s.hint,
+    ring: ringOut(s.ring),
   }))
   const rated = d.seats.filter((s) => !s.blocked).map((s) => s.q.level)
   const count = (l: Level) => rated.filter((x) => x === l).length
@@ -567,7 +580,7 @@ export function createApi(env: Env) {
     }
     return { pxPerM: r(pxPerM(S())!, 4) }
   }), 'Zmiana skali przywraca zalecane ustawienie głośników (odległości w metrach się zmieniły).')
-  def('tv.set', "(tv, listener, {axis?})", 'Środek telewizora i główne miejsce odsłuchu; oś układu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu).', change((tv: unknown, listener: unknown, o?: { axis?: unknown }) => {
+  def('tv.set', "(tv, listener, {axis?})", 'Środek telewizora i główne miejsce odsłuchu, czyli środek głowy widza; oś układu jest prostopadła do ściany z telewizorem (pion albo poziom rzutu).', change((tv: unknown, listener: unknown, o?: { axis?: unknown }) => {
     const axis = o?.axis ?? 'room'
     if (axis !== 'room' && axis !== 'tv') return fail("tv.set: axis to 'room' (domyślnie, oś w pionie albo poziomie rzutu) albo 'tv' (dokładnie na telewizor).")
     const [a, b] = [toPx(tv, 'punkt telewizora'), toPx(listener, 'punkt słuchacza')]
@@ -707,7 +720,7 @@ export function createApi(env: Env) {
     else S().selectLayout(layout.id)
     showDesign()
     return speakersOut()
-  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu, ' +
+  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu (nieruszone biorą wzorzec nowego układu, np. Ls 115° w 5.1 → 90° w 7.1; przesunięte poza nowy zakres stają na jego granicy), ' +
     'te z wcześniej wybranego układu wracają tam, gdzie stały, a pozycję zalecaną dostają tylko nowe. Pamięć o nieobecnych głośnikach nie zapisuje się w pliku i znika po speakers.reset oraz po wyborze bez keep.')
   def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')
@@ -845,7 +858,9 @@ export function createApi(env: Env) {
   // --- ocena ---
   section = 'ocena'
   def('evaluate', '()', 'Oceny głównego miejsca i osób (poziom, części, powód, podpowiedź), obszar najlepszego obrazu i uwagi.', () => evaluation(S()),
-    "summary to szybkie porównanie wariantów: worst (najsłabsze miejsce), mean, liczba miejsc na każdym poziomie. Poziomy są porządkowe (4 najlepszy), nie procentowe. Opis modelu: atmos.help('model').")
+    "summary to szybkie porównanie wariantów: worst (najsłabsze miejsce), mean, liczba miejsc na każdym poziomie. Poziomy są porządkowe (4 najlepszy), nie procentowe. Opis modelu: atmos.help('model'). " +
+    "seats[].ring to otoczenie z tego miejsca (RP22, parametr 5), osobna skala bez wpływu na level: largestGapDeg (największy kąt w poziomie między sąsiednimi głośnikami), rp22Level (≤50° → 4, ≤60° → 3, ≤80° → 2, więcej → 1) " +
+    "i gaps (fromDeg/toDeg względem kierunku patrzenia na ekran, dodatnie w prawo; between, direction). null za ścianą i w trybie stereo.")
   def('probe', '(punkt)', 'Ocena w dowolnym punkcie (jak dymek po najechaniu na mapę).', (v: unknown) => {
     const p = S()
     const layout = needLayout(p)
@@ -854,7 +869,7 @@ export function createApi(env: Env) {
     const blocked = isBlocked(at, segments)
     const on = playing(layout, sourcesOf(p), p.mode)
     const q = createEvaluator(on.layout, on.sources, p.calibrated, tvLocal(p))(at.fwd, at.right)
-    return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)) }
+    return { at: out(localPx(at)), blocked, ...(blocked ? {} : qualityOut(q)), ring: blocked ? null : ringOut(seatRing(on.layout, on.sources, at.fwd, at.right)) }
   })
   def('map', '({step?})', 'Mapa ocen jako tekst (cyfry 1–4) ze ścianami, głośnikami i osobami; step 0,05–1 m, domyślnie 0,25.', asciiMap)
   def('draw', '({map?})', 'Rzut z głośnikami, ocenami miejsc i mapą jako tekst SVG; {map: false} bez mapy.', (o?: { map?: unknown }) => {

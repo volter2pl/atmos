@@ -26,14 +26,14 @@ Działa w przeglądarce, bez konta i bez instalacji. Obraz Twojego planu nie opu
 - **Planuje z AI.** Podłącz ChatGPT albo agenta w terminalu, a sprawdzi za Ciebie wiele ustawień, pokaże rzut w czacie i odda gotowy projekt.
 - **Działa offline.** Możesz zainstalować ją jak zwykłą aplikację, a projekt zapisuje się sam.
 
-Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu, i **5.1.4 hybrydowy**: dwa głośniki w suficie z przodu i dwa odbijające na surroundach. Dla głośników odbijających program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Ocena miejsca mówi, jak dobrze gra wybrany system. Osobna skala pokazuje, co daje sam system: przód, wokół i górę. Aplikacja jest po polsku i najwygodniej działa na komputerze.
+Obsługiwane układy: **2.1**, **5.1.2** i **5.1.4** z głośnikami sufitowymi oraz **5.1.4 z głośnikami Dolby Atmos Enabled**, które odbijają dźwięk od sufitu, i **5.1.4 hybrydowy**: dwa głośniki w suficie z przodu i dwa odbijające na surroundach, a także **7.1.2** z surroundami z boków i z tyłu. Dla głośników odbijających program liczy odbicie: pokazuje punkt na suficie, który musi odbijać dźwięk, i odległość do wpisania w amplitunerze. Ocenia też, czy na danym miejscu dźwięk z góry nie przegrywa z dźwiękiem prosto z głośnika. Ocena miejsca mówi, jak dobrze gra wybrany system. Osobna skala pokazuje, co daje sam system: przód, wokół i górę. Aplikacja jest po polsku i najwygodniej działa na komputerze.
 
 ## Jak zacząć
 
 1. Wczytaj rzut (albo wyeksportowany projekt). Bez rzutu kliknij „Zacznij bez rzutu” i przejdź od razu do punktu 3.
 2. Zaznacz na rzucie znany wymiar i wpisz jego długość.
 3. Narysuj ściany i podaj wysokość pokoju. Ścianę kończysz kliknięciem albo wskazujesz myszą kierunek, wpisujesz długość w centymetrach i naciskasz Enter. Gotową ścianę możesz przeciągnąć, a zamknięty pokój pokazuje swoją powierzchnię. Możesz też dodać meble i ustawić ich wymiary.
-4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oba możesz potem przeciągnąć.
+4. Kliknij środek telewizora, a potem miejsce, z którego oglądasz: tam, gdzie masz głowę (przy opartej o oparcie – bliżej oparcia niż środka siedziska). Oba możesz potem przeciągnąć.
 5. Wybierz układ i dopasuj głośniki do swojego pokoju. Jeśli słuchasz też płyt, przełącz „Czego słuchasz” na „Muzyka stereo” i sprawdź to samo ustawienie.
 6. Dodaj osoby, które oglądają z Tobą, i przeciągnij je na ich miejsca.
 

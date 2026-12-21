@@ -22,7 +22,7 @@ export const STEP_INFO: Record<Step, StepInfo> = {
   },
   tv: {
     id: 'tv', label: 'Telewizor', title: 'Telewizor i miejsce',
-    lead: 'Kliknij środek telewizora, a potem miejsce, z którego oglądasz. Oś zestawu ułoży się równolegle do ścian, nawet gdy kanapa nie stoi na wprost ekranu. Oba punkty możesz potem przeciągnąć.',
+    lead: 'Kliknij środek telewizora, a potem miejsce, z którego oglądasz: tam, gdzie masz głowę. Kto opiera ją o oparcie, klika bliżej oparcia niż środka siedziska, bo kąty Dolby liczy się od uszu. Oś zestawu ułoży się równolegle do ścian, nawet gdy kanapa nie stoi na wprost ekranu. Oba punkty możesz potem przeciągnąć.',
   },
   design: {
     id: 'design', label: 'Głośniki', title: 'Głośniki',

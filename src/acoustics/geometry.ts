@@ -274,9 +274,11 @@ export function parkPlacements(layout: Layout, placements: Placements, parked: P
  * Ustawienie po zmianie układu. Głośniki, które są w obu układach, zostają na miejscu; te, które już kiedyś stały
  * (parked z parkPlacements), wracają tam; pozostałe (`added`) biorą ustawienie zalecane `fresh`, a nowe sufitowe przesuwają się
  * w bok razem z L/R i przy symetrii trzymają linię sufitowych, które zostały.
+ * `previous` to ustawienie zalecane poprzedniego układu: głośnik, którego nikt nie ruszył, bierze zalecane w nowym. Ten sam
+ * głośnik może mieć tam inny wzorzec (Ls: 115° w 5.1, 90° w 7.1), a przycięcie do granicy zakresu nie byłoby już zaleceniem.
  */
 export function carryPlacements(
-  layout: Layout, current: Placements, parked: Placements, fresh: Placements, h: number, symmetric: boolean,
+  layout: Layout, current: Placements, parked: Placements, fresh: Placements, h: number, symmetric: boolean, previous: Placements = {},
 ): { placements: Placements; added: string[] } {
   const out: Placements = {}
   const added: string[] = []
@@ -291,6 +293,7 @@ export function carryPlacements(
   for (const def of layout.speakers) {
     if (def.kind === 'reflected') continue
     const p = current[def.id] ?? parked[def.id]
+    if (p && samePlacement(p, previous[def.id]) && fresh[def.id]) { out[def.id] = fresh[def.id]; continue }
     if (p?.kind === def.kind) { out[def.id] = allowed(def, p); continue }
     added.push(def.id)
     out[def.id] = fresh[def.id]
@@ -315,6 +318,10 @@ export function carryPlacements(
   }
   return { placements: out, added }
 }
+
+const samePlacement = (a: Placement, b: Placement | undefined) =>
+  b !== undefined && a.kind === b.kind &&
+  Object.entries(a).every(([k, v]) => (typeof v === 'number' ? Math.abs(v - (b[k as keyof Placement] as unknown as number)) < 1e-9 : v === b[k as keyof Placement]))
 
 /** Plan ma oś y w dół; heading = kąt kierunku patrzenia w układzie planu [rad]. */
 export function localToPlan(l: { fwd: number; right: number }, origin: Point, heading: number, pxPerM: number): Point {

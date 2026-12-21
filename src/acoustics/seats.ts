@@ -60,7 +60,7 @@ export function reason(q: Quality): string {
       ? `${who}: dźwięk prosto z głośnika jest tu głośniejszy od odbicia, więc efekt sufitu słychać z wysokości głośnika.`
       : `${who}: odbicie od sufitu przewyższa dźwięk prosto z głośnika tylko o ${num(part.value)} dB, więc dźwięk z góry jest częściowo ściągnięty w dół.`
   }
-  if (part.issue === 'side') return id === 'top' ? 'Głośniki sufitowe słychać tylko z jednej strony.' : 'Oba surroundy słychać z tej samej strony.'
+  if (part.issue === 'side') return id === 'top' ? 'Głośniki sufitowe słychać tylko z jednej strony.' : 'Lewy i prawy surround słychać z tej samej strony.'
   if (part.issue === 'front') return 'Surround słychać bardziej z przodu niż z boku.'
   return `${part.loudest!.name} gra tu głośniej od pozostałych (różnica ${num(part.value)} dB).`
 }
@@ -134,5 +134,10 @@ export function suggestion({ layout, sources, calibrated, tv, segments, ear = 1.
         return `Odsuń surroundy (${surrounds.map((s) => s.def.label).join(', ')}) na ${num(k / 10)} m od głównego miejsca.`
     }
   }
-  return closer()
+  // RP22 4.1.4: przy miejscach pod tylną ścianą surroundy tylne grają tuż przy uszach; wtedy lepszy jest układ 5.1.
+  const loud = q.parts.surround?.loudest
+  const back = weak === 'surround' && loud?.kind === 'bed' && loud.back
+    ? `Surround tylny ${loud.label} jest tu za blisko. Gdy miejsca nie da się odsunąć od tylnej ściany, RP22 zaleca układ bez surroundów tylnych, np. 5.1.2.`
+    : null
+  return closer() ?? back
 }

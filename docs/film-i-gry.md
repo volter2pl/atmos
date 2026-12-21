@@ -23,7 +23,7 @@ Ten opis jest dla osób, które chcą sprawdzić, czy programowi można ufać. M
 | Otoczenie | różnica głośności surroundów | do 4 dB | do 6 dB | do 10 dB |
 | Sufit | różnica głośności głośników sufitowych | do 5 dB | do 8 dB | do 12 dB |
 
-5. **Strony.** Otoczenie traci jeden poziom, gdy oba surroundy słychać z tej samej strony albo któryś słychać z przodu. Sufit traci poziom, gdy głośniki słychać tylko z jednej strony.
+5. **Strony.** Otoczenie traci jeden poziom, gdy lewy i prawy surround słychać z tej samej strony albo któryś słychać z przodu. Surround boczny jest „z przodu”, gdy stoi ponad 0,5 m przed miejscem: tyle dopuszcza strefa surroundów w RP22. Surround tylny jest „z przodu”, gdy widać go pod kątem mniejszym niż 80°. Sufit traci poziom, gdy głośniki słychać tylko z jednej strony.
 6. **Ocena miejsca to najsłabsza część.** Nie liczymy średniej, bo ukryłaby problem. Powyżej ostatniego progu głośności jest „Dominuje bliski głośnik”.
 
 Głośniki Dolby Atmos Enabled mają dodatkową część, „Odbicie od sufitu” ([opis](akustyka.md#3-głośniki-dolby-atmos-enabled-odbicie-od-sufitu)). W układzie 2.1 nie ma głośnika centralnego, więc [głos powstaje między L i R](akustyka.md#4-system-21-bez-głośnika-centralnego).
@@ -45,7 +45,7 @@ Centralny stoi przy telewizorze, więc odchylenie dialogów to 0°. Wynik: **bar
 | 0,6 m | 3,2 dB | bardzo dobrze |
 | 0,9 m | 4,8 dB | dobrze |
 | 1,2 m | 6,4 dB | słabiej |
-| 1,8 m | 9,5 dB i słychać je z przodu | dominuje bliski głośnik |
+| 1,8 m | 9,5 dB | słabiej |
 
 Te liczby sprawdza test `src/acoustics/film.test.ts`.
 
@@ -80,9 +80,9 @@ Znaleźliśmy dwa badania z ocenami słuchaczy poza środkiem. Oba dotyczą ukł
 | Peters i in. 2013, promień 4,2 m | 1,3 m w bok | 82 / 100 | dobrze |
 | | 2,6 m w bok | 56 / 100 | dominuje bliski głośnik |
 | | 2,6 m do tyłu | 57 / 100 | dobrze |
-| Conetta i in. 2014, promień 2 m | 1 m w bok | najwyżej 30% niżej | dominuje bliski głośnik |
+| Conetta i in. 2014, promień 2 m | 1 m w bok | najwyżej 30% niżej | słabiej |
 
-- **W bok** kolejność się zgadza, ale model bywa surowszy od słuchaczy, zwłaszcza blisko głośników.
+- **W bok** kolejność się zgadza. Przy 2,6 m u Petersa model jest surowszy od słuchaczy.
 - **W przód i w tył** model bywa zbyt łagodny: oba surroundy są wtedy tak samo głośne, więc różnicy nie widzi.
 - To za mało danych, żeby mówić o potwierdzeniu modelu. Testu 5.1.2 lub 5.1.4 z filmem nie znaleźliśmy, dlatego nie podajemy procentów.
 

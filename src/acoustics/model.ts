@@ -27,8 +27,13 @@ export type PartId = 'dialog' | 'stage' | 'screen' | 'surround' | 'top' | 'refle
 export const SPREAD_DB = { screen: [4, 5, 6], surround: [4, 6, 10], top: [5, 8, 12] } as const
 /** Kąt między głosem z C a obrazem akceptowany dla mowy: słuchacze wprawni / niewprawni (Komiyama 1989). */
 export const DIALOG_DEG = [11, 20] as const
-/** Surround pod mniejszym kątem słychać już z przodu – założenie: 90° minus rozmycie lokalizacji. */
+/** Surround tylny pod mniejszym kątem słychać już z przodu – założenie: 90° minus rozmycie lokalizacji. */
 export const SURROUND_FRONT_DEG = 80
+/**
+ * Surround boczny może stać najwyżej tyle przed miejscem [m] (RP22 5.6.1: strefa boczna sięga do 500 mm przed pierwszy rząd).
+ * Dalej słychać go z przodu. Mierzymy wzdłuż osi zestawu, jak rzędy w RP22.
+ */
+export const SIDE_FORWARD_M = 0.5
 /**
  * Przesunięcie źródła pozornego między dwoma głośnikami, jako ułamek drogi od środka do głośnika (Wittek i Theile 2002):
  * 7,5% na dB i 13% na 0,1 ms; oba wpływy się sumują. Zależność jest liniowa do ok. 75%, dalej przycinamy ją do 100%.
@@ -105,6 +110,16 @@ export const levelAt = (s: Source, fwd = 0, right = 0) =>
 
 const excess = (v: number, min: number, max: number) => Math.max(0, min - v, v - max)
 
+/**
+ * Głośnik słychać ze złej strony. Surround tylny stoi za miejscami (RP22 5.6.1), więc z miejsca obok jego linii słychać go
+ * prawie dokładnie z tyłu: liczy się wtedy kąt po drugiej stronie, porównany z rozmyciem lokalizacji. Inne głośniki: sam znak.
+ */
+function crossed({ def, pos }: Source, fwd: number, right: number) {
+  const across = -def.side * (pos.right - right)
+  if (across <= 0) return false
+  return !(def.kind === 'bed' && def.back) || toDeg(Math.atan2(across, Math.abs(pos.fwd - fwd))) > BLUR_BED_DEG
+}
+
 export const distance3 = (s: Local, fwd = 0, right = 0) => Math.hypot(s.fwd - fwd, s.right - right, s.up)
 
 const spreadLevel = (db: number, [l4, l3, l2]: readonly [number, number, number]): Level =>
@@ -167,7 +182,7 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       if (def.kind === 'bed' && def.side !== 0) {
         const az = wrapDeg(toDeg(Math.atan2(r, f)) * def.side)
         blurRatio = Math.max(blurRatio, excess(az, def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
-        if (surround.includes(i) && Math.abs(az) < SURROUND_FRONT_DEG) surroundInFront = true
+        if (surround.includes(i) && (def.back ? Math.abs(az) < SURROUND_FRONT_DEG : pos.fwd - fwd > SIDE_FORWARD_M)) surroundInFront = true
       } else if (def.kind === 'bed') {
         blurRatio = Math.max(blurRatio, excess(toDeg(Math.atan2(r, f)), def.azimuth.min, def.azimuth.max) / BLUR_BED_DEG)
       } else if (def.kind === 'top') {
@@ -197,7 +212,7 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       for (const i of group) {
         if (level[i] > level[hi]) hi = i
         if (level[i] < level[lo]) lo = i
-        if (checkSide && active[i].def.side * (active[i].pos.right - right) < 0) wrongSide = true
+        if (checkSide && crossed(active[i], fwd, right)) wrongSide = true
       }
       // RP22 zakłada wyrównane poziomy. Bez kalibracji porównujemy grupę także z głośnikami przednimi (założenie).
       if (!calibrated) for (const i of screen) {

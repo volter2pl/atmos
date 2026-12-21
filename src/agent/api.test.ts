@@ -166,7 +166,7 @@ describe('kontrakt API agentów', () => {
     const mean = atmos.preview((a: typeof atmos) => { a.speakers.move('Ls', { distance: 1 }); a.layout.select('5.1.4'); return a.evaluate().summary.mean })
     expect(typeof mean).toBe('number')
     const cmp = atmos.compare()
-    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled', '2.1', '5.1.4-hybrid-rear-enabled'])
+    expect(cmp.map((c: { layout: string }) => c.layout)).toEqual(['5.1.2', '5.1.4', '5.1.4-enabled', '2.1', '5.1.4-hybrid-rear-enabled', '7.1.2'])
     expect(JSON.stringify(atmos.state())).toBe(before)
     expect(atmos.status().canUndo).toBe(undoable)
     atmos.undo()
@@ -225,6 +225,30 @@ describe('kontrakt API agentów', () => {
     expect(atmos.evaluate().summary.warnings).toContain('enabled-near-seat')
     atmos.layout.select('5.1.2')
     expect(() => atmos.speakers.height(1.3)).toThrow(/nie ma głośników Atmos Enabled/)
+  })
+
+  it('7.1.2: surroundy z boków i z tyłu, a tylne muszą stać za wszystkimi miejscami', () => {
+    const l712 = atmos.layouts().find((l: { id: string }) => l.id === '7.1.2')
+    expect(l712).toMatchObject({ receiver: null, system: { category: 'immersive', largestGapDeg: 90, reachableGapDeg: 60, coverage: { around: { grade: 2 } } } })
+    expect(l712.speakers.find((s: { id: string }) => s.id === 'SBL')).toMatchObject({ kind: 'bed', side: -1, azimuth: { min: 135, ideal: 135, max: 150 } })
+    const speakers = atmos.layout.select('7.1.2')
+    expect(speakers.map((s: { id: string }) => s.id)).toEqual(['C', 'L', 'R', 'Ls', 'Rs', 'SW', 'SBL', 'SBR', 'TML', 'TMR'])
+    const sb = () => atmos.speakers.list().find((s: { id: string }) => s.id === 'SBL')
+    // Tylna ściana jest 0,9 m za miejscem: zalecane ustawienie dosuwa SBL/SBR do niej, z kątem 135°.
+    expect(sb()).toMatchObject({ angle: 135, idealAngle: 135, range: [135, 150] })
+    expect(sb().at.fwd).toBeCloseTo(-0.75, 2)
+    expect(atmos.evaluate().summary.warnings).not.toContain('back-not-behind')
+    atmos.people.add({ fwd: -0.8, right: 0.4 })
+    const w = atmos.evaluate().warnings.find((x: { code: string }) => x.code === 'back-not-behind')
+    expect(w).toMatchObject({ speakers: ['SBL', 'SBR'], seats: ['Osoba 1'], message: expect.stringContaining('5.1.2') })
+    // Pierścień otoczenia (RP22, parametr 5) z każdego miejsca: osobna skala, bez wpływu na level.
+    const main = atmos.evaluate().seats.find((s: { id: number }) => s.id === 0)
+    expect(main.ring).toMatchObject({ largestGapDeg: 90, rp22Level: 1 })
+    expect(main.ring.gaps.find((g: { widthDeg: number }) => g.widthDeg === 90)).toMatchObject({ between: ['SBR', 'SBL'], direction: 'z tyłu' })
+    expect(atmos.probe({ fwd: 0, right: 0 }).ring).toEqual(main.ring)
+    atmos.options.set({ mode: 'stereo' })
+    expect(atmos.evaluate().summary.warnings).not.toContain('back-not-behind')
+    expect(atmos.evaluate().seats[0].ring).toBeNull()
   })
 
   it('layout.select domyślnie ustawia zalecane pozycje, a z keep zachowuje ustawienie', () => {
@@ -314,7 +338,7 @@ describe('kontrakt API agentów', () => {
     expect(atmos.evaluate().summary.warnings).not.toContain('stereo-asymmetry')
   })
 
-  it.each(['2.1', '5.1.4', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
+  it.each(['2.1', '5.1.4', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled', '7.1.2'])('zapisuje projekt %s, który da się z powrotem otworzyć', async (id) => {
     atmos.layout.select(id)
     atmos.speakers.move(id === '2.1' ? 'L' : 'Ls', { distance: 2.2 })
     const modules = id.endsWith('enabled')

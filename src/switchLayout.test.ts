@@ -40,6 +40,22 @@ describe('zmiana systemu', () => {
     expect(S().placements).toEqual(before)
   })
 
+  it('surround z innym zakresem: nieruszony bierze wzorzec nowego systemu, przesunięty staje na granicy zakresu', () => {
+    const az = (id: string) => { const p = S().placements[id]; return p.kind === 'bed' ? Math.abs(p.azimuth) : NaN }
+    S().switchLayout('5.1.2')
+    S().switchLayout('7.1.2')
+    expect([az('Ls'), az('Rs'), az('SBL')]).toEqual([90, 90, 135])
+    S().switchLayout('5.1.2')
+    expect(az('Ls')).toBe(115)
+    S().moveSpeaker('Ls', -1, -2.4)
+    const distance = () => { const p = S().placements.Ls; return p.kind === 'bed' ? p.distance : NaN }
+    const before = distance()
+    S().switchLayout('7.1.2')
+    expect(az('Ls')).toBeCloseTo(110)
+    expect(distance()).toBeLessThanOrEqual(before)
+    expect(az('SBL')).toBe(135)
+  })
+
   it('zmiana zrobiona w innym systemie wygrywa ze starszą', () => {
     S().moveSpeaker('L', 2.4, -1.05)
     S().switchLayout('2.1')

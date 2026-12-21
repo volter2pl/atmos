@@ -233,7 +233,7 @@ export function DesignResults() {
       readouts,
       warnings: designWarnings(p, sources, segments, readouts),
     }
-  }, [layout, sources, p.mode, p.calibrated, segments, p.tv, p.listener, p.heading, p.rotation, p.ceiling, p.ear, p.placements])
+  }, [layout, sources, p.mode, p.calibrated, segments, p.tv, p.listener, p.heading, p.rotation, p.ceiling, p.ear, p.placements, p.people])
 
   if (!layout || !result) {
     return (
@@ -356,7 +356,8 @@ function Notes({ warnings }: { warnings: Warning[] }) {
   const misaligned = find(warnings, 'tops-misaligned')
   const angle = find(warnings, 'stereo-angle')
   const uneven = find(warnings, 'stereo-asymmetry')
-  const any = angle || uneven || offTv || center || low || wide || ceiling || nearSeat || high || behind || near || listener || misaligned
+  const back = find(warnings, 'back-not-behind')
+  const any = angle || uneven || back || offTv || center || low || wide || ceiling || nearSeat || high || behind || near || listener || misaligned
   return (
     <Section title="Uwagi">
       {!any && !p.walls.length && (
@@ -369,6 +370,12 @@ function Notes({ warnings }: { warnings: Warning[] }) {
         {behind && (
           <Note tone="error" action={<Button size="compact-sm" variant="light" color="red" mt={6} onClick={p.fitSpeakers}>Dosuń do ścian</Button>}>
             Za ścianą: {behind.speakers.join(', ')}.
+          </Note>
+        )}
+        {back && (
+          <Note tone="warn">
+            {back.speakers.join(', ')} nie stoją za miejscem: {back.seats.join(', ')}. Surroundy tylne powinny stać za ostatnim rzędem,
+            żeby nikt nie słyszał tyłu z boku (RP22). Odsuń je do tyłu. Jeśli kanapa stoi przy tylnej ścianie, RP22 zaleca układ bez nich, np. 5.1.2.
           </Note>
         )}
         {angle && (

@@ -24,8 +24,12 @@ describe('zakresy kątów z kart Dolby', () => {
     }
     for (const l of LAYOUTS) {
       expect(range(l, 'L')).toMatchObject({ min: 22, max: 30 })
-      if (l.id !== '2.1') expect(range(l, 'Rs')).toMatchObject({ min: 110, max: 120 })
+      if (l.id === '7.1.2') expect(range(l, 'Rs')).toMatchObject({ min: 90, max: 110 })
+      else if (l.id !== '2.1') expect(range(l, 'Rs')).toMatchObject({ min: 110, max: 120 })
     }
+    const l712 = getLayout('7.1.2')!
+    expect(range(l712, 'SBL')).toMatchObject({ min: 135, max: 150 })
+    expect(range(l712, 'TML')).toEqual({ min: 65, ideal: 80, max: 100 })
     expect(range(l512, 'TML')).toEqual({ min: 65, ideal: 80, max: 100 })
     expect(range(l514, 'TFL')).toEqual({ min: 30, ideal: 45, max: 55 })
     expect(range(l514, 'TRL')).toEqual({ min: 125, ideal: 135, max: 150 })
