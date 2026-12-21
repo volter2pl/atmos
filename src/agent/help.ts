@@ -34,7 +34,7 @@ Plan możesz obejrzeć: w przeglądarce zrzutem ekranu, w Node przez atmos.plan.
 
 Wyniki podają {x, y} i {fwd, right}, gdy są znane; atmos.convert(punkt) dodaje piksele.
 Głośniki: up = wysokość nad uszami. Kierunki na planie (heading.deg): 0° = w prawo, 90° = w dół, zgodnie ze wskazówkami zegara.
-Kąty głośników są w konwencji Dolby, bez znaku strony: azymut od osi patrzenia (L 22–30°, Ls 110–120°…),
+Kąty głośników są w konwencji Dolby, bez znaku strony: azymut od osi patrzenia (L 22–30°, Ls 110–120° w 5.1 i 90–110° w 7.1…),
 elewacja sufitowych w rzucie bocznym (0° = przód, 90° = nad głową, 180° = tył); dla Atmos Enabled to elewacja punktu odbicia.
 Pozycje głośników są zapisane względem słuchacza: przesunięcie lub obrót słuchacza przenosi cały układ.
 Oś układu (heading) po tv.set jest w pionie albo poziomie rzutu (prostopadle do ściany z telewizorem), nie dokładnie na telewizor; heading.toTvDeg w state() to dokładny kierunek na TV.
@@ -54,7 +54,8 @@ Ocena miejsca = najsłabsza z części:
             widthDeg = kąt między L i R z tego miejsca, issue 'narrow' = poniżej 34°, bez wpływu na poziom. Progi to założenia.
             W tym trybie poziom mówi, gdzie słychać wokal (rating: 'Wokal pośrodku'…), a nie czy muzyka brzmi dobrze; unikać trzeba tylko 1.
   screen    różnica poziomów L/C/R [dB]
-  surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony) lub 'front' (słychać z przodu) obniża o 1
+  surround  różnica poziomów surroundów [dB]; issue 'side' (ze złej strony; SBL/SBR dopiero >10° za kierunkiem do tyłu)
+            lub 'front' (słychać z przodu) obniża o 1
   top       różnica poziomów sufitowych i Atmos Enabled [dB]; issue 'side' obniża o 1
   reflection  tylko Atmos Enabled: o ile odbicie od sufitu przewyższa dźwięk prosto z głośnika [dB], dla najsłabszego
             modułu (speaker): ≥6 → 4, ≥3 → 3, ≥0 → 2, mniej → 1 (głośnik słychać z jego wysokości)
@@ -83,13 +84,17 @@ lateralAlignment podaje osobno rightM, idealRightM i deviationM [m] względem li
 idealAt to przecięcie obu wzorców, ustawiane przez speakers.alignTop(id). toleranceM=null: karty nie podają liczbowej tolerancji bocznej.
 Poprawny kąt boczny nie dowodzi poprawnego rozstawu lewa–prawa. Zasięg snapa myszy i próg ostrzeżenia tops-misaligned (30 cm)
 są ustawieniami interfejsu/planera, nie tolerancją Dolby. Brak tego ostrzeżenia nie oznacza, że głośnik stoi na linii L/R.
+7.1.2 ma surroundy z boków (Ls/Rs 90–110°, inaczej niż 110–120° w 5.1) i z tyłu (SBL/SBR 135–150°). Tylne muszą stać za wszystkimi
+miejscami (uwaga back-not-behind). Gdy kanapa stoi przy tylnej ścianie, grają tuż przy uszach i surround dostaje niską ocenę:
+RP22 zaleca wtedy 5.1.x, więc porównaj z 5.1.2 (compare).
 Jeśli 5.1.4 nie mieści się w pokoju w tych granicach, sprawdź 5.1.2 w jego własnej geometrii. Nie wymuszaj większej liczby
 głośników kosztem pozycjonowania dźwięku ani budżetu. Dobra ocena poziomów nie dowodzi poprawnej lokalizacji obiektów.
 Wyjątek: C można odsunąć od osi do 22°, żeby stanął przed telewizorem wiszącym z boku. Kąty pozostałych głośników liczą się wtedy
 nadal od osi układu, a odchylenie C od 0° zmniejsza margin.
 Uwagi (warnings[].code): off-tv, center-off-axis, low-ceiling, tops-misaligned, tops-off-axis, behind-wall, near-wall, listener-near-wall,
   enabled-ceiling, enabled-near-seat, enabled-too-high (te trzy tylko dla Atmos Enabled),
-  stereo-angle, stereo-asymmetry (tylko w trybie stereo; tam nie ma uwag o telewizorze, C i suficie).`,
+  stereo-angle, stereo-asymmetry (tylko w trybie stereo; tam nie ma uwag o telewizorze, C i suficie),
+  back-not-behind (tylko 7.1.2: surround tylny nie stoi za wszystkimi miejscami).`,
 
   cli: `Node (bez przeglądarki), z katalogu repozytorium:
 

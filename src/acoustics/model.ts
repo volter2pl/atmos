@@ -105,6 +105,16 @@ export const levelAt = (s: Source, fwd = 0, right = 0) =>
 
 const excess = (v: number, min: number, max: number) => Math.max(0, min - v, v - max)
 
+/**
+ * Głośnik słychać ze złej strony. Surround tylny stoi za miejscami (RP22 5.6.1), więc z miejsca obok jego linii słychać go
+ * prawie dokładnie z tyłu: liczy się wtedy kąt po drugiej stronie, porównany z rozmyciem lokalizacji. Inne głośniki: sam znak.
+ */
+function crossed({ def, pos }: Source, fwd: number, right: number) {
+  const across = -def.side * (pos.right - right)
+  if (across <= 0) return false
+  return !(def.kind === 'bed' && def.back) || toDeg(Math.atan2(across, Math.abs(pos.fwd - fwd))) > BLUR_BED_DEG
+}
+
 export const distance3 = (s: Local, fwd = 0, right = 0) => Math.hypot(s.fwd - fwd, s.right - right, s.up)
 
 const spreadLevel = (db: number, [l4, l3, l2]: readonly [number, number, number]): Level =>
@@ -197,7 +207,7 @@ export function createEvaluator(layout: Layout, sources: Source[], calibrated: b
       for (const i of group) {
         if (level[i] > level[hi]) hi = i
         if (level[i] < level[lo]) lo = i
-        if (checkSide && active[i].def.side * (active[i].pos.right - right) < 0) wrongSide = true
+        if (checkSide && crossed(active[i], fwd, right)) wrongSide = true
       }
       // RP22 zakłada wyrównane poziomy. Bez kalibracji porównujemy grupę także z głośnikami przednimi (założenie).
       if (!calibrated) for (const i of screen) {

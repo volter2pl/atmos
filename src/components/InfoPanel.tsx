@@ -21,14 +21,14 @@ export function InfoPanel() {
   )
 }
 
-const bedRange = (id: string) => {
-  const d = LAYOUTS[0].speakers.find((s) => s.id === id)
+const bedRange = (id: string, layoutId = LAYOUTS[0].id) => {
+  const d = getLayout(layoutId)?.speakers.find((s) => s.id === id)
   return d?.kind === 'bed' ? `${d.azimuth.min}–${d.azimuth.max}°` : ''
 }
 
 const WHY: Partial<Record<Step, string>> = {
   scale: 'Wybierz najdłuższy wymiar opisany na planie, np. długość ściany. Krótki odcinek, jak szerokość drzwi, łatwo zaznaczyć o kilka procent za krótko.',
-  tv: `Oś zestawu jest prostopadła do ściany z telewizorem, więc głośniki stoją symetrycznie względem ścian. Ściany pokoju muszą być na planie pionowe i poziome. Od niej liczymy kąty Dolby: przednie głośniki ${bedRange('L')}, surroundy ${bedRange('Ls')}. Jeśli telewizor nie wisi na wprost kanapy, uwzględni to ocena dialogów.`,
+  tv: `Oś zestawu jest prostopadła do ściany z telewizorem, więc głośniki stoją symetrycznie względem ścian. Ściany pokoju muszą być na planie pionowe i poziome. Od niej liczymy kąty Dolby: przednie głośniki ${bedRange('L')}, surroundy ${bedRange('Ls')}, a w 7.1 boczne ${bedRange('Ls', '7.1.2')} i tylne ${bedRange('SBL', '7.1.2')}. Jeśli telewizor nie wisi na wprost kanapy, uwzględni to ocena dialogów.`,
   walls: 'Ściany pozwalają dosunąć głośniki do pokoju, ostrzec przed głośnikiem za ścianą i przyciąć mapę. Nie zmieniają oceny dźwięku. Wysokość sufitu wyznacza miejsce głośników sufitowych: Dolby zaleca, żeby wisiały co najmniej dwa razy wyżej niż uszy.',
 }
 

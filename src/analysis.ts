@@ -77,6 +77,8 @@ export type Warning =
   | { code: 'stereo-angle'; deg: number }
   /** Muzyka stereo: L i R mają różne odległości do swoich ścian bocznych [m] */
   | { code: 'stereo-asymmetry'; left: number; right: number }
+  /** Surround tylny nie stoi za wszystkimi miejscami (RP22 5.6.1); seats = nazwy miejsc, które nie mają go za sobą */
+  | { code: 'back-not-behind'; speakers: string[]; seats: string[] }
 
 /** Odchyłka sufitowych od linii przednich L/R, od której pokazujemy uwagę [m] */
 /** Próg uwagi planera, nie tolerancja montażowa określona przez Dolby. */
@@ -121,6 +123,7 @@ export function designWarnings(p: Project, allSources: Source[], segments: Segme
   // Zalecenie „2 × wyżej niż uszy” dotyczy głośników w suficie, nie modułów Atmos Enabled.
   if (sources.some((s) => s.def.kind === 'top') && p.ceiling < 2 * p.ear) out.push({ code: 'low-ceiling', minCeiling: 2 * p.ear })
   out.push(...enabledWarnings(p, sources, segments))
+  out.push(...backWarnings(p, sources, segments))
 
   const tops = readouts.filter((r) => r.def.kind === 'top')
   const misaligned = tops.some((t) => t.topReference && Math.abs(t.topReference.deviation) > TOP_ALIGN_TOLERANCE)
@@ -140,6 +143,28 @@ export function designWarnings(p: Project, allSources: Source[], segments: Segme
   return out
 }
 
+/** Miejsca ocenianych osób w układzie słuchacza, bez tych za ścianą; główne pierwsze. */
+function seatPoints(p: Project, segments: Segment[]) {
+  const scale = pxPerM(p)
+  return [
+    { name: 'Główne miejsce', at: { fwd: 0, right: 0 } },
+    ...(p.listener && scale ? p.people.map((o) => ({ name: personName(o), at: planToLocal(o.at, p.listener!, systemHeading(p), scale) })) : []),
+  ].filter((s) => !isBlocked(s.at, segments))
+}
+
+/**
+ * RP22 5.6.1: głośniki Surround Back stoją za ostatnim rzędem, żeby nikt nie słyszał tyłu z boku ani z przodu. Warunek jest
+ * geometryczny (za linią miejsc), więc obejmuje też surround 80–90° od kogoś, którego ocena części „Otoczenie” jeszcze nie obniża.
+ */
+function backWarnings(p: Project, sources: Source[], segments: Segment[]): Warning[] {
+  const back = sources.filter((s) => s.def.kind === 'bed' && s.def.back)
+  if (!back.length) return []
+  const seats = seatPoints(p, segments).filter((seat) => back.some((s) => s.pos.fwd >= seat.at.fwd))
+  if (!seats.length) return []
+  const speakers = back.filter((s) => seats.some((seat) => s.pos.fwd >= seat.at.fwd)).map((s) => s.def.label)
+  return [{ code: 'back-not-behind', speakers, seats: seats.map((s) => s.name) }]
+}
+
 /** Odległość pozioma od modułów Atmos Enabled do miejsc, od której pokazujemy uwagę [m] */
 export const ENABLED_SEAT_NOTICE = ENABLED.listenerIdeal
 
@@ -148,9 +173,7 @@ function enabledWarnings(p: Project, sources: Source[], segments: Segment[]): Wa
   if (!mods.length) return []
   const out: Warning[] = []
   if (p.ceiling < ENABLED.ceilingMin || p.ceiling > ENABLED.ceilingIdeal) out.push({ code: 'enabled-ceiling', ceiling: p.ceiling })
-  const scale = pxPerM(p)
-  const seats = [{ fwd: 0, right: 0 }, ...(p.listener && scale ? p.people.map((o) => planToLocal(o.at, p.listener!, systemHeading(p), scale)) : [])]
-    .filter((at) => !isBlocked(at, segments))
+  const seats = seatPoints(p, segments).map((s) => s.at)
   const near = mods.map((s) => ({ s, d: Math.min(...seats.map((at) => Math.hypot(s.pos.fwd - at.fwd, s.pos.right - at.right))) }))
     .filter((x) => x.d < ENABLED_SEAT_NOTICE)
   if (near.length) out.push({ code: 'enabled-near-seat', speakers: near.map((x) => x.s.def.label), distance: Math.min(...near.map((x) => x.d)) })

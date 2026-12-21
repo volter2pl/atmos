@@ -28,7 +28,7 @@ Cel: dobry odsłuch dla wszystkich osób na planie. Główne miejsce to punkt od
 Przed pierwszym użyciem poleceń przeczytaj atmos_help. Nie zmieniaj ścian, telewizora ani miejsc osób, jeśli użytkownik o to nie prosił.
 idealAngle to kąt wzorcowy planera. range obejmuje już dopuszczalne odstępstwa; granic nie rozszerzamy. Wyłączenie angleSnap dotyczy tylko przyciągania myszą, nie granic.
 Sufitowe: anglePlane=side i range dotyczą tylko rzutu bocznego. Osobno sprawdzaj lateralAlignment.deviationM względem linii L/R; toleranceM=null oznacza brak liczbowej tolerancji Dolby. Poprawny kąt nie dowodzi poprawnego rozstawu. speakers.alignTop ustawia przecięcie obu wzorców; sprawdź, czy mieści się w pokoju.
-Jeśli 5.1.4 nie mieści się w pokoju, sprawdź 5.1.2 w jego własnej geometrii. Nie maksymalizuj liczby głośników kosztem poprawnego pozycjonowania i budżetu. Dobra ocena poziomów nie gwarantuje prawidłowej lokalizacji obiektów.`
+Jeśli 5.1.4 nie mieści się w pokoju, sprawdź 5.1.2 w jego własnej geometrii. 7.1.2 wymaga miejsca za wszystkimi osobami na surroundy tylne; przy kanapie pod tylną ścianą RP22 zaleca 5.1.x. Nie maksymalizuj liczby głośników kosztem poprawnego pozycjonowania i budżetu. Dobra ocena poziomów nie gwarantuje prawidłowej lokalizacji obiektów.`
 
 const GUIDE = `Narzędzia MCP używają poleceń API planera. Zapis: {"command": "speakers.move", "args": ["L", {"azimuth": 28, "distance": 2.6}]}.
 Polecenia wykonują się po kolei na KOPII projektu; projekt wskazany w "project" nigdy się nie zmienia. Trwały wynik daje tylko atmos_save.

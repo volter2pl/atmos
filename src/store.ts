@@ -264,7 +264,7 @@ export const useProject = create<Project & Ui & Actions>()((setState, getState) 
     const h = heightAboveEars(s.ceiling, s.ear)
     const parked = parkPlacements(from, s.placements, s.parked, h)
     const next = { ...s, layoutId }
-    const { placements, added } = carryPlacements(to, s.placements, parked, recommendedPlacements(next)!, h, s.symmetric)
+    const { placements, added } = carryPlacements(to, s.placements, parked, recommendedPlacements(next)!, h, s.symmetric, recommendedPlacements(s)!)
     // Do ścian dosuwamy tylko nowe głośniki; pozostałych użytkownik nie prosił ruszać.
     const inRoom = fitted({ ...next, placements })
     for (const id of added) placements[id] = inRoom[id]

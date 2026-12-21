@@ -25,7 +25,7 @@ import { TOPICS } from './help'
  *  - istniejących nazw, argumentów i pól wyniku nie zmieniamy ani nie usuwamy bez podniesienia wersji głównej,
  *  - API korzysta z tych samych funkcji co interfejs (store, analysis, acoustics) – nie liczy niczego po swojemu.
  */
-export const API_VERSION = '2.9.0'
+export const API_VERSION = '2.10.0'
 
 export class AtmosError extends Error {
   override name = 'AtmosError'
@@ -168,6 +168,9 @@ const WARNING_TEXT: Record<Warning['code'], (w: never) => string> = {
     `L i R stoją pod kątem ${r(w.deg, 0)}° do siebie; do muzyki normy (RP22, EBU, ITU) zalecają 60°. Popraw: atmos.speakers.move('L', {azimuth: 30}) – to nadal zakres Dolby. Głośniki służą też do filmu, więc sprawdź ocenę w obu trybach.`,
   'stereo-asymmetry': (w: { left: number; right: number }) =>
     `L ma do ściany bocznej ${r(w.left, 2)} m, a R ${r(w.right, 2)} m; nierówne odbicia mogą przesuwać scenę. Ocena tego nie liczy.`,
+  'back-not-behind': (w: { speakers: string[]; seats: string[] }) =>
+    `${w.speakers.join(', ')} nie stoją za miejscem: ${w.seats.join(', ')}. RP22 (5.6.1) stawia surroundy tylne za ostatnim rzędem, żeby nikt nie słyszał tyłu z boku. ` +
+    'Odsuń je do tyłu (speakers.move z większym azimuth albo distance). Gdy miejsca stoją przy tylnej ścianie, RP22 (4.1.4) zaleca układ bez surroundów tylnych: sprawdź 5.1.2.',
 }
 const warningOut = (w: Warning) => {
   const { code, ...rest } = w
@@ -707,7 +710,7 @@ export function createApi(env: Env) {
     else S().selectLayout(layout.id)
     showDesign()
     return speakersOut()
-  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu, ' +
+  }), 'Domyślnie wszystkie głośniki wracają do ustawienia zalecanego. Z {keep: true} (tak działa wybór systemu w interfejsie) głośniki wspólne dla obu układów zostają na miejscu (nieruszone biorą wzorzec nowego układu, np. Ls 115° w 5.1 → 100° w 7.1; przesunięte poza nowy zakres stają na jego granicy), ' +
     'te z wcześniej wybranego układu wracają tam, gdzie stały, a pozycję zalecaną dostają tylko nowe. Pamięć o nieobecnych głośnikach nie zapisuje się w pliku i znika po speakers.reset oraz po wyborze bez keep.')
   def('layout.rotate', '(kroki, {tv?})', 'Obraca cały układ o kroki × 45° (dodatnie = zgodnie z ruchem wskazówek zegara na planie); {tv: true} razem z telewizorem.', change((steps: number, o?: { tv?: unknown }) => {
     if (!Number.isInteger(steps)) fail('layout.rotate: podaj liczbę całkowitą kroków po 45°.')

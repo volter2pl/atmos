@@ -84,6 +84,11 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           <b>Układ hybrydowy</b> ma dwa głośniki w suficie z przodu i dwa odbijające z tyłu; Dolby dopuszcza takie połączenie. Głośniki w suficie
           oceniamy po kątach, odbijające po przewadze odbicia, a głośność porównujemy między wszystkimi czterema. Różnicy barwy między parami nie liczymy.
         </Text>
+        <Text size="sm" mt={4}>
+          <b>Układ 7.1.2</b> ma surroundy z boków (90–110°) i z tyłu (135–150°). Dźwięk z tyłu gra wtedy prawdziwy głośnik, a nie
+          źródło pozorne między surroundami, które z boku i z tyłu słychać niepewnie. Głośność porównujemy między wszystkimi czterema surroundami.
+          Tylne muszą stać za wszystkimi miejscami. Przy kanapie pod tylną ścianą grają tuż przy uszach i wtedy lepszy jest 5.1.2.
+        </Text>
       </div>
       <div>
         <Title order={5}>Czego model nie obejmuje</Title>
@@ -95,7 +100,7 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
       <div>
         <Title order={5}>Źródła</Title>
         <List size="sm">
-          <List.Item><Src href="https://www.dolby.com/about/support/guide/dolby-atmos-speaker-setup">Dolby: karty układów 2.1, 5.1.2 i 5.1.4, także hybrydowego</Src></List.Item>
+          <List.Item><Src href="https://www.dolby.com/about/support/guide/dolby-atmos-speaker-setup">Dolby: karty układów 2.1, 5.1.2, 5.1.4 (także hybrydowego) i 7.1.2</Src></List.Item>
           <List.Item><Src href="https://displaydaily.com/wp-content/uploads/2014/10/dolby-atmos-home-theater-installation-guidelines.pdf">Dolby Atmos Home Theater Installation Guidelines</Src></List.Item>
           <List.Item><Src href="https://cedia.org/site/assets/files/6057/cedia-cta_rp22_v1_2_sept_2023.pdf">CEDIA/CTA-RP22: projektowanie dźwięku przestrzennego</Src></List.Item>
           <List.Item><Src href="https://nilspeters.info/papers/2013-canacoust.pdf">Peters i in. 2013: jakość dźwięku poza środkiem</Src></List.Item>
@@ -107,6 +112,8 @@ export const HelpModal = ({ opened, onClose }: { opened: boolean; onClose: () =>
           <List.Item><Src href="https://arxiv.org/pdf/1907.11425">IEEE/ACM TASLP 2020: lokalizacja a różnice czasu i poziomu</Src></List.Item>
           <List.Item><Src href="https://professional.dolby.com/siteassets/tv/home/dolby-atmos/dolby-atmos-enabled-speaker-technology.pdf">Dolby: Dolby Atmos Enabled Speaker Technology</Src></List.Item>
           <List.Item><Src href="https://www.dolby.com/siteassets/technologies/dolby-atmos/atmos-installation-guidelines-121318_r3.1.pdf">Dolby Atmos Home Theater Installation Guidelines (2018)</Src></List.Item>
+          <List.Item><Src href="https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.2051-3-202205-I!!PDF-E.pdf">ITU-R BS.2051-3: układy głośników, w tym 7.1</Src></List.Item>
+          <List.Item><Src href="https://hauptmikrofon.de/theile/1977-1_Lateral-phantom-sources_JAES-1976.pdf">Theile i Plenge 1977: źródła pozorne z boku</Src></List.Item>
           <List.Item><Src href="https://www.denon.com/on/demandware.static/-/Library-Sites-denon_northamerica_shared/default/dw63870764/downloads/AVR-X3900H_NA_ENG_MANUAL.pdf">Denon AVR-X3900H: wybór głośników górnych w układzie hybrydowym</Src></List.Item>
           <List.Item><Src href="https://patents.google.com/patent/US10728692B2/en">Patent Dolby US 10 728 692: kąt i kierunkowość głośników odbijających</Src></List.Item>
           <List.Item><Src href="https://www.researchgate.net/publication/309470501_Vertical_Stereophonic_Localization_in_the_Presence_of_Interchannel_Crosstalk_the_Analysis_of_Frequency-Dependent_Localization_Thresholds">Wallis i Lee, JAES 2016: lokalizacja w pionie</Src></List.Item>

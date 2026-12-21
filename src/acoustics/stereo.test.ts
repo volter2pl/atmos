@@ -73,7 +73,7 @@ describe('co daje system', () => {
     expect(grades(getLayout('5.1.4-hybrid-rear-enabled')!)).toEqual([2, 1, 1])
   })
   it('interfejs układa systemy od najmniejszego, niezależnie od kolejności dodawania', () => {
-    const order = ['2.1', '5.1.2', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled', '5.1.4']
+    const order = ['2.1', '5.1.2', '5.1.4-enabled', '5.1.4-hybrid-rear-enabled', '5.1.4', '7.1.2']
     expect([...LAYOUTS].sort(bySize).map((l) => l.id)).toEqual(order)
     expect([...LAYOUTS].reverse().sort(bySize).map((l) => l.id)).toEqual(order)
     // 7.1.2 ma tyle samo głośników co 5.1.4, ale należy już do większych systemów.
