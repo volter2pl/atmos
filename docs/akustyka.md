@@ -359,7 +359,7 @@ Ocena miejsca i mapa mierzą, czy odsłuch jest **równy**: czy osoba poza środ
 **Miara.** [RP22][rp22], parametr 5: największy kąt w poziomie między sąsiednimi głośnikami, mierzony z miejsca słuchacza. Progi: 50° (poziom 4), 60° (3), 80° (2); poziom 1 nie ma wymagania. Liczymy wszystkie głośniki na wysokości uszu, także przednie, bo luka między ekranem a surroundami to typowy problem 5.x (RP22, aneks E). Użycie progu dla całego kręgu to to samo **założenie** co w części 5. Kierunki podajemy względem patrzenia na ekran, czyli na miejsce głośnika centralnego na osi, tak jak w ocenie miejsca.
 
 **Gdzie to widać.**
-- Na planie: pierścień wokół osoby albo głównego miejsca, tylko po najechaniu myszą i przy przeciąganiu. Kreski pokazują kierunki głośników, przerwy ponad 80° są pogrubione na pomarańczowo, a liczba podaje największą przerwę. Mapa się nie zmienia.
+- Na planie: pierścień wokół osoby albo głównego miejsca, tylko po najechaniu myszą i przy przeciąganiu. Kreski pokazują kierunki głośników, przerwy ponad 80° są pogrubione na pomarańczowo, a liczba podaje największą przerwę. Legenda mapy objaśnia oba znaki. Mapa się nie zmienia.
 - W API: `seats[].ring` w `evaluate()` i `ring` w `probe()`.
 - W trybie „Muzyka stereo” pierścienia nie ma, bo grają tylko L i R.
 
@@ -371,6 +371,8 @@ Ocena miejsca i mapa mierzą, czy odsłuch jest **równy**: czy osoba poza środ
 | główne | 7.1.2, wzorce | 90° z tyłu | 1 |
 | główne | 7.1.2, L/R 30°, tylne 150° | 60° | 3 |
 | 0,6 m w prawo | 7.1.2, wzorce | 88° z tyłu (z przodu po prawej 75°) | 1 |
+
+**Blisko głośnika łuki są po jego stronie.** To nie błąd rysunku. Kto siedzi 0,6 m od Rs (7.1.2), widzi R pod kątem 17°, Rs pod kątem 129°, a SBR już z tyłu po lewej (−134°). Bliski głośnik „rozpycha” kąty sąsiadów, więc po obu jego stronach otwierają się przerwy: 112° i 97°. Dźwięk przesuwany przez tę stronę pokoju powstaje jako źródło pozorne w tak szerokim rozwarciu, a takie źródła z boku są niestabilne (Theile i Plenge, część 8). W praktyce wpada on do bliskiego głośnika. RP22 (5.6.2) opisuje ten sam efekt: przy miejscu blisko ściany i głośnika potrzeba więcej surroundów, żeby żaden nie dominował. Łuk oznacza więc kierunki bez głośnika w zasięgu 80°, a nie miejsca, z których nic nie słychać.
 
 Z miejsca obok przerwy się przesuwają. Po stronie bliższych głośników rosną, a po drugiej maleją. Pierścień pokazuje więc każdej osobie, z którego kierunku nie ma głośnika, niezależnie od tego, jak równo słyszy pozostałe.
 

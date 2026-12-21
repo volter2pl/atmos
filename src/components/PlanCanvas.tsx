@@ -517,7 +517,8 @@ export function PlanCanvas() {
         </Stage>
       )}
       {probe && cursor && <Probe q={probe} {...toScreen(cursor)} w={width} h={height} />}
-      {design && <Legend layout={playing(layout, [], p.mode).layout} />}
+      {/* Legenda (250 px) i pasek przycisków (ok. 190 px) dzielą dolną krawędź; w wąskim planie legenda staje nad paskiem. */}
+      {design && <Legend layout={playing(layout, [], p.mode).layout} raised={width < LEGEND_BESIDE_ZOOM_PX} />}
       <div className="zoom">
         <ActionIcon.Group>
           <Tooltip label="Obróć widok planu w lewo. Zestaw i oceny się nie zmieniają.">
@@ -854,9 +855,12 @@ function Probe({ q, x, y, w, h }: { q: Quality; x: number; y: number; w: number;
   )
 }
 
-function Legend({ layout }: { layout: Layout }) {
+/** Szerokość planu, od której legenda mieści się obok przycisków powiększenia: 16 + 250 + 12 + 190 + 16 px. */
+const LEGEND_BESIDE_ZOOM_PX = 490
+
+function Legend({ layout, raised }: { layout: Layout; raised: boolean }) {
   const colors = useLevelColors()
-  return <Paper className="legend" withBorder shadow="xs">
+  return <Paper className="legend" withBorder shadow="xs" style={raised ? { bottom: 64 } : undefined}>
     <Stack gap={4}>
       <Text size="xs" fw={600}>{MODE_NAME[layout.stereo ? 'stereo' : 'film']}</Text>
       <Text size="xs" fw={600}>Jak tu słychać w {layout.name.split(' – ')[0]}</Text>
@@ -871,6 +875,22 @@ function Legend({ layout }: { layout: Layout }) {
         <div style={{ width: 22, borderTop: `3px solid ${ACCENT}`, flex: 'none' }} />
         <Text size="xs">{layout.stereo ? 'Najdokładniejsza scena' : 'Najdokładniejszy obraz dźwięku'}</Text>
       </Group>
+      {!layout.stereo && <>
+        <Text size="xs" c="dimmed" mt={2}>Po najechaniu na osobę: otoczenie z jej miejsca</Text>
+        <Group gap={8} wrap="nowrap">
+          <svg width={22} height={14} viewBox="0 0 22 14" style={{ flex: 'none' }} aria-hidden>
+            <path d="M3 12 A9 9 0 0 1 19 12" fill="none" stroke={INK} strokeOpacity={0.35} strokeWidth={1.5} />
+            {[[11, 1, 11, 6], [4, 5, 7.5, 7.5], [18, 5, 14.5, 7.5]].map(([x1, y1, x2, y2]) => <line key={x1} x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth={2} strokeLinecap="round" />)}
+          </svg>
+          <Text size="xs">Kreska: kierunek głośnika</Text>
+        </Group>
+        <Group gap={8} wrap="nowrap">
+          <svg width={22} height={14} viewBox="0 0 22 14" style={{ flex: 'none' }} aria-hidden>
+            <path d="M3 12 A9 9 0 0 1 19 12" fill="none" stroke={TOOL} strokeWidth={4} />
+          </svg>
+          <Text size="xs">Łuk: ponad 80° bez głośnika</Text>
+        </Group>
+      </>}
     </Stack>
   </Paper>
 }

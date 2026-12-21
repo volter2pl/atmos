@@ -53,6 +53,15 @@ describe('pierścień otoczenia (RP22, parametr 5)', () => {
     expect(createEvaluator(layout, sources, true, { fwd: 3, right: 0 })(0, 0.6).level).toBe(4)
   })
 
+  it('blisko głośnika przerwy otwierają się po jego obu stronach: sąsiedzi widać pod odległymi kątami', () => {
+    // Osoba 0,6 m od Rs: R z przodu po prawej (17°), Rs za prawym ramieniem (129°), SBR już z tyłu po lewej (−134°).
+    const r = ring('7.1.2', 0, 2.4)
+    const at = (id: string) => Math.round(r.speakers.find((s) => s.id === id)!.bearing)
+    expect([at('R'), at('Rs'), at('SBR')]).toEqual([17, 129, -134])
+    // Dźwięk przesuwany między R i Rs powstaje jako źródło pozorne w rozwarciu 112°, a między Rs i SBR w 97°.
+    expect(r.gaps.filter((g) => g.width > 80).map((g) => [g.between.join('→'), Math.round(g.width)])).toEqual([['R→Rs', 112], ['Rs→SBR', 97]])
+  })
+
   it('kierunki słowami są względem patrzenia na ekran', () => {
     expect([0, 45, 90, 135, 180, -45, -90, -135].map(directionName))
       .toEqual(['z przodu', 'z przodu po prawej', 'z prawej', 'z tyłu po prawej', 'z tyłu', 'z przodu po lewej', 'z lewej', 'z tyłu po lewej'])
